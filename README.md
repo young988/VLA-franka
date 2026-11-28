@@ -26,16 +26,12 @@
 - [ ] **基础操作数据集采集**：使用 `lerobot-record` 采集桌面抓取/放置（Pick & Place 等）多任务真机示教数据，并完成 `lerobot-replay` 回放与数据质量检查。
 - [ ] **数据流水线与仿真对齐**：梳理数据集格式、归一化统计及 `fr3_table_sim` 仿真评估环境对齐。
 
-### Phase 3：VLA / IL / RL 算法复现与部署（规划中）
+### Phase 3：VLA / IL / RL / Agent 算法复现与对比测试（规划中）
 
 - [ ] **模仿学习基线复现**：基于自采数据集训练并验证 ACT / Diffusion Policy 等经典策略，完成真机 `lerobot-rollout` 闭环测试。
 - [ ] **VLA 模型复现与微调**：接入并微调开源 VLA 模型（如 SmolVLA、Pi0 / Pi0.5、GR00T 等），评估多任务泛化与指令遵循能力。
 - [ ] **强化学习（RL）探索**：结合真机/仿真探索离线到在线 RL、HIL-SERL 等人机协同强化学习方法。
-
-### Phase 4：Robotics Agent 框架实验（规划中）
-
-- [ ] **具身 Agent 编排测试**：探索类似 `agy robotics` 的 Agentic Robotics 工作流（VLM 视觉定位 + 运动规划 / 视觉伺服 + 技能编排）。
-- [ ] **Sim-to-Real 闭环验证**：在 `fr3_table_sim` MuJoCo 场景中验证 Agent 自动生成/迭代抓取与操作脚本，并安全迁移至 FR3 实机执行。
+- [ ] **Robotics Agent 框架实验**：测试类似 `agy robotics` 的具身 Agent 路线（VLM 视觉定位 + 运动规划 / 视觉伺服 + 技能编排），并在 `fr3_table_sim` 仿真与 FR3 实机上进行方法对比验证。
 
 ---
 
