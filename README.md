@@ -107,9 +107,13 @@ VLA/
   sudo apt-get install -y build-essential cmake libeigen3-dev libpoco-dev python3-dev
   ```
 
-> **关于实时内核 (`PREEMPT_RT`)**：
-> - 插件默认 `control_mode="realtime"`、`realtime=True`，实机 1 kHz 控制建议主机安装 Linux `PREEMPT_RT` 实时内核并赋予当前用户 `realtime` 组权限（`/etc/security/limits.conf` 配置 `rtprio`）。
-> - 若在非实时内核上做低频功能联调，可显式设置 `--robot.realtime=false`（对应 `RealtimeConfig.kIgnore`）或切换 `--robot.control_mode=async`。
+> **⚠️ 关于控制模式与实时内核 (`PREEMPT_RT`)**：
+> - **实机请保持 `control_mode="realtime"`（1000 Hz 实时插值控制）**：当前实测 `pylibfranka` 的 `async` 异步控制（`AsyncPositionControlHandler`）在实机上支持不完整，官方异步示例脚本也无法直接跑通（推测原因为当前 FR3 机械臂系统版本为 **5.9 / 9 系列**，而官方异步控制面向 **5.10+ / 10 系列**）。
+> - `realtime=True` 建议主机安装 Linux `PREEMPT_RT` 实时内核并配置 `realtime` 用户组权限（`/etc/security/limits.conf` 中的 `rtprio`）；在非实时内核上做测试联调时可临时传 `--robot.realtime=false`（对应 `RealtimeConfig.kIgnore`），但**不建议切到 `control_mode=async`**。
+>
+> **⚠️ 关于 U-Arm 与机械臂对齐说明**：
+> - 本插件采用**基于标定参考姿态的关节映射（`joint_offsets`）**，标准 `lerobot-teleoperate` 和 `lerobot-record` 在连接后**不会自动归位或大幅对齐**。
+> - 每次启动实机遥操/采集前，需先确保 U-Arm 主臂与 FR3 处于标定参考姿态附近（主臂保持静止），再运行 `lerobot-uarm-init` 进行低速平滑对齐（默认上限 `0.2 rad/s`），对齐完成后再启动正式遥操或录制循环。
 
 ### 3. 串口与相机权限（U-Arm & RealSense）
 
@@ -302,14 +306,17 @@ PY
 
 或直接使用配置文件（参见 [lerobot_teleoperator_uarm/examples/franka_real.json](lerobot_teleoperator_uarm/examples/franka_real.json) 与 [franka_real_record.json](lerobot_teleoperator_uarm/examples/franka_real_record.json)）。
 
-**步骤 4：启动前慢速对齐（推荐）**
+**步骤 4：启动前慢速对齐（必须 / 强烈推荐）**
 
-确保 FCI 已开启且工作区安全后，先运行 `lerobot-uarm-init` 将 FR3 慢速对齐到当前已标定主臂位姿：
+标准 `lerobot-teleoperate` 与 `lerobot-record` 不会在连接时自动对齐主从臂；如果 FR3 当前关节角与 U-Arm 映射目标存在偏差，直接开始遥操会引发安全报错或大幅跳变。  
+确保 FCI 已开启、工作区清空且 **U-Arm 保持静止** 后，先运行 `lerobot-uarm-init`（默认以 `max_velocity=0.2 rad/s` 慢速将 FR3 对齐到当前已标定主臂位姿；对齐过程中若主臂发生晃动会自动中止）：
 
 ```bash
 lerobot-uarm-init \
   --config_path=lerobot_teleoperator_uarm/examples/franka_real.json
 ```
+
+对齐命令返回 `"status": "aligned"` 并安全断开后，再立即启动后续遥操或录制（启动前勿再大幅移动主臂）。
 
 **步骤 5：启动遥操作**
 
