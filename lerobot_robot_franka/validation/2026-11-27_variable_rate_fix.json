@@ -1,0 +1,21 @@
+{
+  "date": "2026-11-27",
+  "validation_type": "offline_variable_rate_request_contract",
+  "pylibfranka_version": "0.21.3",
+  "hardware_connected": false,
+  "motion_commands_sent": false,
+  "default_sdk_maximum_joint_velocities": [
+    2.62,
+    2.62,
+    2.62,
+    2.62,
+    5.26,
+    4.18,
+    5.26
+  ],
+  "native_request_header": "/usr/include/research_interface/robot/service_types.h",
+  "probe_source": "2026-11-27_variable_rate_probe.cpp",
+  "compile_command": "g++ -std=c++17 validation/2026-11-27_variable_rate_probe.cpp -o /tmp/franka_variable_rate_request_probe",
+  "probe_returncode": 0,
+  "probe_stdout": "async/nullopt: libfranka: Maximum velocities must be provided for variable rate.\nasync/FR3 nominal velocities: accepted and preserved: 2.62 2.62 2.62 2.62 5.26 4.18 5.26\nfixed-rate/nullopt: accepted\n"
+}

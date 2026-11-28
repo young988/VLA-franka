@@ -1,0 +1,56 @@
+{
+  "robot": {
+    "type": "franka",
+    "id": "franka_mock",
+    "mock": true,
+    "use_gripper": true
+  },
+  "teleop": {
+    "type": "uarm",
+    "id": "uarm_franka_mock",
+    "mock": true,
+    "servo_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "joint_signs": [
+      1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      1
+    ],
+    "joint_offsets": [
+      -0.0059,
+      -1.4723,
+      0.0059,
+      -2.95,
+      -0.0028,
+      1.6555,
+      0.8048
+    ],
+    "gripper_servo_id": 7,
+    "gripper_closed_raw": 1000,
+    "gripper_open_raw": 2000,
+    "gripper_output_open": 0.08
+  },
+  "display_data": false,
+  "dataset": {
+    "repo_id": "local/uarm_franka_mock",
+    "single_task": "mock uarm demonstration",
+    "fps": 30,
+    "episode_time_s": 1,
+    "reset_time_s": 0,
+    "num_episodes": 1,
+    "video": false,
+    "push_to_hub": false
+  },
+  "play_sounds": false
+}

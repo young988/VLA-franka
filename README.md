@@ -1,0 +1,379 @@
+# VLA · Franka FR3 & U-Arm LeRobot Workspace
+
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
+[![LeRobot 0.7.1](https://img.shields.io/badge/lerobot-0.7.1-yellow.svg)](https://github.com/huggingface/lerobot)
+[![pylibfranka 0.21.3](https://img.shields.io/badge/pylibfranka-0.21.3-orange.svg)](https://github.com/frankarobotics/libfranka)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://www.apache.org/licenses/LICENSE-2.0)
+
+面向 **Franka Research 3 (FR3)** 与 **U-Arm 主臂遥操作** 的 LeRobot 硬件集成与 VLA 数据采集开发工作区。  
+项目基于 **LeRobot 0.7.1** 与官方 **pylibfranka (`>=0.21.3`)** 构建，直接实现 LeRobot 标准 `Robot` 与 `Teleoperator` 插件接口，**不依赖 ROS**，可无缝接入 `lerobot-calibrate`、`lerobot-teleoperate`、`lerobot-record`、`lerobot-replay` 与 `lerobot-rollout`。
+
+---
+
+## 目录
+
+- [仓库结构](#仓库结构)
+- [核心特性](#核心特性)
+- [系统与 Franka 环境配置](#系统与-franka-环境配置)
+- [Python 环境与插件安装](#python-环境与插件安装)
+- [Franka 插件使用 (`lerobot_robot_franka`)](#franka-插件使用-lerobot_robot_franka)
+- [U-Arm 遥操插件使用 (`lerobot_teleoperator_uarm`)](#u-arm-遥操插件使用-lerobot_teleoperator_uarm)
+- [RealSense 相机与数据集采集](#realsense-相机与数据集采集)
+- [测试与代码规范](#测试与代码规范)
+- [安全与注意事项](#安全与注意事项)
+
+---
+
+## 仓库结构
+
+```text
+VLA/
+├── lerobot_robot_franka/          # Franka Research 3 LeRobot Robot 插件 (--robot.type=franka)
+│   ├── src/lerobot_robot_franka/  # 驱动后端、夹爪进程、微分 IK、processor 与检查 CLI
+│   ├── examples/                  # pylibfranka 探针与 mock 录制示例
+│   ├── tests/                     # 离线单元测试
+│   ├── validation/                # 实机/离线验证日志与复现脚本
+│   └── README.md                  # Franka 插件详细文档
+├── lerobot_teleoperator_uarm/     # U-Arm LeRobot Teleoperator 插件 (--teleop.type=uarm)
+│   ├── lerobot_teleoperator_uarm/ # 中菱/Feetech/Mock 读取、滤波映射、诊断与初始化对齐 CLI
+│   ├── examples/                  # 真机/Mock JSON 配置与标定辅助脚本
+│   ├── calibration/               # 标定参考姿态记录
+│   ├── tests/                     # 离线单元测试
+│   └── README.md                  # U-Arm 插件详细文档
+├── patches/
+│   └── lerobot-0.7.1-franka-teleop.patch  # LeRobot 0.7.1 框架钩子与修复补丁
+├── scripts/
+│   └── setup_env.sh               # 一键克隆、打补丁与 editable 安装脚本
+├── outputs/
+│   └── realsense_d435i/test_camera.py     # RealSense D435i 相机冒烟测试脚本
+├── fr3_table_sim/
+│   └── scene_builder.py           # FR3 工作台 MuJoCo 场景构建脚本（可选仿真验证）
+├── environment.yml                # Conda Python 3.12 基础环境定义
+└── .gitignore
+```
+
+> 说明：上游仓库 `lerobot/`（`huggingface/lerobot` @ `b07adcc5e`）与 `libfranka/`（`frankarobotics/libfranka` @ `0.21.3`）由 `.gitignore` 忽略，不直接嵌套进主仓库历史；通过 `scripts/setup_env.sh` 与 `patches/` 即可完整复现一致的源码和补丁状态。
+
+---
+
+## 核心特性
+
+- **Franka FR3 插件 (`lerobot_robot_franka`)**
+  - 注册名 `franka`，支持标准 7-DoF 绝对关节位置控制（`joint_1.pos` ~ `joint_7.pos`，单位 `rad`）及 Franka Hand 夹爪（`gripper.pos`，总开口宽度，单位 `m`）。
+  - 子进程隔离 SDK 连接，提供 `realtime`（1 kHz 关节位置伺服循环）与 `async`（`AsyncPositionControlHandler`）两种控制模式，以及 `read_only=True` 只读检查和 `mock=True` 离线仿真。
+  - 夹爪独立进程防阻塞，默认 `gripper_mode="grasp"`（闭合时 40 N 力控抓取，打开时位置移动），支持 `gripper_mode="move"` 纯宽度控制。
+  - 自动注入 `FrankaKeyboardEEToJoints` processor，支持官方 `keyboard_ee` 键盘末端遥操作与 `lerobot-record` 直接保存七关节绝对目标。
+- **U-Arm 遥操插件 (`lerobot_teleoperator_uarm`)**
+  - 注册名 `uarm`，支持**中菱 ASCII 串口**（`zhonglin`，默认 ID `0..6` + 夹爪 `7`）、**Feetech STS3215**（`feetech`，默认 ID `1..7` + 夹爪 `8`）及 `mock` 软件编码器。
+  - 内置后台全量轮询线程、丢帧/超时保护、单圈回绕与跳变检查、Median-3 + EMA 低通滤波及输出死区控制。
+  - 提供独立 CLI 工具：`lerobot-uarm-check`（原始编码器诊断）与 `lerobot-uarm-init`（遥操前慢速安全对齐 FR3 到主臂姿态）。
+- **LeRobot 0.7.1 扩展补丁 (`patches/lerobot-0.7.1-franka-teleop.patch`)**
+  - 为 `Robot` 基类增加 `make_teleop_action_processor` 与 `prepare_teleoperation` 钩子，使标准 `lerobot-teleoperate` / `lerobot-record` 能透明适配异构遥操设备。
+  - 修复 `KeyboardEndEffectorTeleop` 对向按键状态覆盖问题，并在 `lerobot-record` 中对 `keyboard_ee` 禁用方向键换段冲突（改用 `n`/`r`/`q`）。
+  - 将 `g05` 与 `wall_oss_05` 策略的可选模型依赖改为延迟加载，避免纯硬件采集时提前报错。
+
+---
+
+## 系统与 Franka 环境配置
+
+### 1. 硬件与系统要求
+
+- **操作系统**：Ubuntu 22.04 LTS（Jammy）或 24.04 LTS（Noble），`x86_64`
+- **Python**：`>= 3.12`
+- **Franka 机器人**：Franka Research 3（FR3 System 建议 `>= 5.9.0`），FCI 已启用且机械臂处于解锁状态
+- **网络**：主机通过有线网卡直连 FR3 控制箱（默认 IP `172.16.0.2`），建议独立千兆网口、关闭节能模式
+
+### 2. 安装 `libfranka` 与实机实时环境
+
+`lerobot_robot_franka` 依赖 `pylibfranka>=0.21.3,<0.22`（PyPI 预编译 wheel 已包含运行时依赖）：
+
+- **方式 A：直接通过 PyPI 安装 `pylibfranka`（推荐）**
+  ```bash
+  pip install "pylibfranka>=0.21.3,<0.22"
+  ```
+- **方式 B：安装系统级 `libfranka` 或从源码编译（用于 C++ 探针 / 自定义开发）**
+  ```bash
+  # 若使用本地 .deb 包（Ubuntu 22.04）
+  sudo dpkg -i libfranka_0.21.0_jammy_amd64.deb
+
+  # 或安装源码编译依赖并从 libfranka/pylibfranka 编译
+  sudo apt-get update
+  sudo apt-get install -y build-essential cmake libeigen3-dev libpoco-dev python3-dev
+  ```
+
+> **关于实时内核 (`PREEMPT_RT`)**：
+> - 插件默认 `control_mode="realtime"`、`realtime=True`，实机 1 kHz 控制建议主机安装 Linux `PREEMPT_RT` 实时内核并赋予当前用户 `realtime` 组权限（`/etc/security/limits.conf` 配置 `rtprio`）。
+> - 若在非实时内核上做低频功能联调，可显式设置 `--robot.realtime=false`（对应 `RealtimeConfig.kIgnore`）或切换 `--robot.control_mode=async`。
+
+### 3. 串口与相机权限（U-Arm & RealSense）
+
+```bash
+# 赋予串口读写权限（配置后需重新登录生效）
+sudo usermod -aG dialout "$USER"
+
+# 检查 U-Arm 持久设备路径（推荐使用 by-id 而非易变的 /dev/ttyUSB*）
+ls -l /dev/serial/by-id/
+```
+
+使用 Intel RealSense D435i 时，需确保 `librealsense2` udev 规则已配置，并接入 USB 3.0 端口。
+
+---
+
+## Python 环境与插件安装
+
+### 方式一：一键脚本安装（推荐）
+
+```bash
+git clone <your-repo-url> VLA
+cd VLA
+
+# 1. 创建并激活 Python 3.12 Conda 环境
+conda env create -f environment.yml
+conda activate lerobot
+
+# 2. 自动准备 LeRobot 0.7.1、应用本地补丁并安装 Franka / U-Arm 插件
+bash scripts/setup_env.sh
+```
+
+### 方式二：手动分步安装
+
+```bash
+conda create -n lerobot python=3.12 -y
+conda activate lerobot
+
+# 1. 获取并修补 LeRobot 0.7.1
+git clone https://github.com/huggingface/lerobot.git lerobot
+git -C lerobot checkout b07adcc5e3ce42c26a248236dbb3571f84c28c43
+git -C lerobot apply ../patches/lerobot-0.7.1-franka-teleop.patch  # 若在 VLA 根目录则用 patches/...
+
+# 2. 安装 LeRobot（含数据录制、硬件串口与 RealSense 依赖）
+python -m pip install --no-build-isolation -e "./lerobot[core_scripts,intelrealsense,feetech]"
+
+# 3. 安装自定义 Franka 与 U-Arm 插件（editable 模式）
+python -m pip install --no-deps --no-build-isolation -e ./lerobot_robot_franka
+python -m pip install --no-deps --no-build-isolation -e ./lerobot_teleoperator_uarm
+python -m pip install "pylibfranka>=0.21.3,<0.22" "pyserial>=3.5,<4" "pynput>=1.7.8,<1.9"
+```
+
+### 安装校验
+
+```bash
+python -P -c 'import lerobot, lerobot_robot_franka, lerobot_teleoperator_uarm; print(lerobot.__file__)'
+lerobot-franka-check --features-only
+lerobot-uarm-check --mock --duration=2
+```
+
+---
+
+## Franka 插件使用 (`lerobot_robot_franka`)
+
+详细设计与接口边界请参阅 [lerobot_robot_franka/README.md](lerobot_robot_franka/README.md)。
+
+### 1. 动作与观测空间
+
+| 字段 | Action | Observation | 单位 / 格式 |
+|---|---|---|---|
+| `joint_1.pos` ~ `joint_7.pos` | 七关节绝对目标角 | 实测七关节角 | `rad` |
+| `gripper.pos` | 两指总开口目标（`use_gripper=true`） | 最近一次实测总开口 | `m`（`0.0 ~ 0.08`） |
+| `<camera_name>` | — | RGB 图像 `(H, W, 3)` | `uint8` |
+| `<camera_name>_depth` | — | 深度图像 `(H, W, 1)` | 相机原生深度 |
+
+### 2. 连接与状态检查
+
+```bash
+# 离线检查注册与数据结构（不连接实机）
+lerobot-franka-check --features-only
+lerobot-franka-check --mock --hold-current --seconds 2
+
+# 实机只读检查（不启动控制器、不回零、不触发夹爪 homing）
+lerobot-franka-check --robot-ip 172.16.0.2
+lerobot-franka-check --robot-ip 172.16.0.2 --no-gripper
+
+# 实机原位保持测试（需解锁且 FCI 开启，目标为当前实测关节角）
+lerobot-franka-check --robot-ip 172.16.0.2 --hold-current --seconds 2
+```
+
+### 3. 官方键盘末端遥操作 (`keyboard_ee`)
+
+需在本地 X11 桌面终端运行（依赖 `pynput`）：
+
+```bash
+lerobot-teleoperate \
+  --robot.type=franka \
+  --robot.robot_ip=172.16.0.2 \
+  --robot.use_gripper=false \
+  --teleop.type=keyboard_ee \
+  --teleop.use_gripper=false \
+  --fps=30
+```
+
+- 离线测试附加 `--robot.mock=true --teleop_time_s=10`。
+- 键位映射（机器人基坐标系）：`←`/`→` (`+X`/`-X`)，`↑`/`↓` (`-Y`/`+Y`)，`右 Shift`/`左 Shift` (`+Z`/`-Z`)；启用夹爪时 `左 Ctrl` 关闭、`右 Ctrl` 打开。
+
+### 4. Python API 示例
+
+```python
+from lerobot.cameras.realsense import RealSenseCameraConfig
+from lerobot_robot_franka import FrankaRobot, FrankaRobotConfig
+
+
+def main() -> None:
+    config = FrankaRobotConfig(
+        robot_ip="172.16.0.2",
+        use_gripper=True,
+        cameras={
+            "front": RealSenseCameraConfig(
+                serial_number_or_name="420122071571",
+                width=640,
+                height=480,
+                fps=30,
+            ),
+        },
+    )
+    with FrankaRobot(config) as robot:
+        obs = robot.get_observation()
+        action = {k: obs[k] for k in robot.action_features}
+        robot.send_action(action)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+> 驱动采用 `spawn` 多进程隔离 SDK，因此脚本入口务必保留 `if __name__ == "__main__":`。
+
+---
+
+## U-Arm 遥操插件使用 (`lerobot_teleoperator_uarm`)
+
+详细协议与参数说明请参阅 [lerobot_teleoperator_uarm/README.md](lerobot_teleoperator_uarm/README.md)。
+
+### 1. 联调前快速 Mock 验证
+
+```bash
+# 仅软件主臂 + 软件 FR3（无硬件需求）
+lerobot-teleoperate \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_mock.json
+
+lerobot-record \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_mock_record.json
+```
+
+### 2. 实机完整遥操流程（7 关节 + 夹爪）
+
+**步骤 1：检查 U-Arm 原始编码器读数（不释放扭矩、不保存校准）**
+
+```bash
+lerobot-uarm-check \
+  --port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
+  --servo-ids=0,1,2,3,4,5,6,7 \
+  --duration=5
+```
+
+记下夹爪在完全闭合与完全张开时的原始读数（如 `gripper_closed_raw=954`、`gripper_open_raw=1354`）。
+
+**步骤 2：将主臂摆至中立姿态并保存软件零点**
+
+```bash
+lerobot-calibrate \
+  --teleop.type=uarm \
+  --teleop.id=uarm_fr3 \
+  --teleop.port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
+  --teleop.servo_ids='[0,1,2,3,4,5,6]'
+```
+
+**步骤 3：读取当前 FR3 七关节角作为参考偏移 (`joint_offsets`)**
+
+```bash
+export FRANKA_NEUTRAL_JOINTS="$(python -P - <<'PY'
+import json
+from lerobot_robot_franka import FrankaRobot, FrankaRobotConfig
+with FrankaRobot(FrankaRobotConfig(read_only=True, use_gripper=False)) as robot:
+    print(json.dumps(robot.get_robot_state()['q']))
+PY
+)"
+```
+
+或直接使用配置文件（参见 [lerobot_teleoperator_uarm/examples/franka_real.json](lerobot_teleoperator_uarm/examples/franka_real.json) 与 [franka_real_record.json](lerobot_teleoperator_uarm/examples/franka_real_record.json)）。
+
+**步骤 4：启动前慢速对齐（推荐）**
+
+确保 FCI 已开启且工作区安全后，先运行 `lerobot-uarm-init` 将 FR3 慢速对齐到当前已标定主臂位姿：
+
+```bash
+lerobot-uarm-init \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real.json
+```
+
+**步骤 5：启动遥操作**
+
+```bash
+lerobot-teleoperate \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real.json
+```
+
+---
+
+## RealSense 相机与数据集采集
+
+### 1. 查找与测试相机
+
+```bash
+lerobot-find-cameras realsense
+python outputs/realsense_d435i/test_camera.py
+```
+
+### 2. 使用 U-Arm + 双目 RealSense 采集数据集
+
+项目已提供完整参考配置 [lerobot_teleoperator_uarm/examples/franka_real_record.json](lerobot_teleoperator_uarm/examples/franka_real_record.json)（含 `front` + `wrist` 相机、30 FPS、threshold 夹爪映射与 `realtime` 控制模式）：
+
+```bash
+# 先对齐初始姿态
+lerobot-uarm-init \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real_record.json
+
+# 启动标准 LeRobot 数据集采集
+lerobot-record \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real_record.json
+```
+
+录制交互键位（若使用 `keyboard_ee`）：`n` 结束当前 episode，`r` 重录当前 episode，`q` 提前退出录制。  
+如需本地回放已录制 episode：
+
+```bash
+lerobot-replay \
+  --robot.type=franka \
+  --robot.robot_ip=172.16.0.2 \
+  --robot.use_gripper=true \
+  --dataset.repo_id=local/franka_pick_place \
+  --dataset.root=/home/young/VLA/dataset/franka/pick_place \
+  --dataset.episode=0
+```
+
+---
+
+## 测试与代码规范
+
+在执行 `pytest` 时建议禁用无关插件自动加载（避免 ROS Humble 环境中的 `launch_testing` 冲突），并传入 `-P` 防止工作目录同名文件夹遮蔽已安装包：
+
+```bash
+conda activate lerobot
+
+# Franka 插件全套单元测试
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -P -m pytest -q lerobot_robot_franka/tests
+
+# U-Arm 插件全套单元测试
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -P -m pytest -q lerobot_teleoperator_uarm/tests
+
+# Ruff 静态检查
+python -m ruff check lerobot_robot_franka lerobot_teleoperator_uarm
+```
+
+---
+
+## 安全与注意事项
+
+1. **物理急停优先**：软件级超时看门狗（`command_timeout`）和异常停止依赖网络与机器人响应，**不能替代物理急停按钮（User Stop）**。
+2. **禁止串口冲突**：运行 `lerobot-teleoperate` / `lerobot-record` / `lerobot-uarm-check` 时，请勿同时运行 ROS 中菱串口读取节点。
+3. **启动前对齐**：标准 `lerobot-teleoperate` 与 `lerobot-record` 不会在连接后大幅自动回零；使用 U-Arm 主从映射前务必确认初始姿态一致或先执行 `lerobot-uarm-init`。
+4. **本地测试与验证产物**：`dataset/`、`.vscode/`、`*.deb` 及实机采集图像默认由 `.gitignore` 忽略，请勿提交大体积二进制数据到 Git 仓库。

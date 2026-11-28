@@ -1,0 +1,11 @@
+name: lerobot
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.12
+  - pip
+  - setuptools>=71
+  - wheel
+  - cmake>=3.29
+  - pkg-config

@@ -1,0 +1,140 @@
+"""LeRobot configuration and SI-unit contracts for the Franka Research 3."""
+
+import math
+from dataclasses import dataclass, field
+from typing import Literal
+
+from lerobot.cameras import CameraConfig
+from lerobot.robots import RobotConfig
+
+JOINT_NAMES = tuple(f"joint_{i}.pos" for i in range(1, 8))
+# Published FR3 nominal joint speeds [rad/s], not application-level derating.
+# Native variable-rate control requires explicit values despite its optional API.
+# https://frankarobotics.github.io/docs/robot_specifications.html
+FR3_MAX_JOINT_VELOCITIES = (2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26)
+# Nominal FR3 limits used ONLY by the software mock. On hardware the native
+# controller enforces the actual robot's limits, not a table embedded here.
+# https://frankarobotics.github.io/docs/robot_specifications.html
+MOCK_JOINT_LOWER = (-2.9007, -1.8361, -2.9007, -3.0770, -2.8763, 0.4398, -3.0508)
+MOCK_JOINT_UPPER = (2.9007, 1.8361, 2.9007, -0.1169, 2.8763, 4.6216, 3.0508)
+# Used ONLY by the software mock; connecting to hardware never homes the arm.
+MOCK_INITIAL_Q = (-0.0059, -1.4723, 0.0059, -2.95, -0.0028, 1.6555, 0.8048)
+
+
+def positive_finite(name: str, value: float) -> None:
+    if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be finite and positive")
+
+
+@RobotConfig.register_subclass("franka")
+@dataclass
+class FrankaRobotConfig(RobotConfig):
+    robot_ip: str = "172.16.0.2"
+    use_gripper: bool = True
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)
+    # Mock emulates only the arm and gripper. Configured cameras remain real devices.
+    mock: bool = False
+    read_only: bool = False
+    realtime: bool = True
+    # "realtime" runs a 1 kHz joint-position servo loop via start_joint_position_control;
+    # "async" selects pylibfranka's low-rate AsyncPositionControlHandler fallback.
+    control_mode: Literal["realtime", "async"] = "realtime"
+    # No additional clipping, speed cap, or workspace reduction by default.
+    # Explicit settings below opt into application-level restrictions.
+    max_relative_target: float | None = None
+    # None selects the published FR3 nominal speeds above; never forward None
+    # to pylibfranka's variable-rate motion generator.
+    maximum_joint_velocities: list[float] | None = None
+    joint_lower_limits: list[float] | None = None
+    joint_upper_limits: list[float] | None = None
+    goal_tolerance: float = 0.001
+    # Watchdog starts on the first action, not at connect or during camera warmup.
+    command_timeout: float = 0.5
+    connection_timeout: float = 10.0
+    # Official keyboard_ee input: meters per second along each pressed base axis.
+    teleop_translation_speed: float = 0.02
+    teleop_ik_damping: float = 0.01
+    # Leave existing robot impedance and collision settings untouched unless supplied.
+    joint_impedance: list[float] | None = None
+    collision_torque_thresholds: list[float] | None = None
+    collision_force_thresholds: list[float] | None = None
+    gripper_speed: float = 0.05
+    gripper_max_width: float = 0.08
+    gripper_command_tolerance: float = 0.001
+    gripper_timeout: float = 5.0
+    # Closing uses force-limited grasp; opening uses move. Use "move" for pure width positioning.
+    gripper_mode: str = "grasp"
+    gripper_grasp_force: float = 40.0
+    gripper_epsilon_inner: float = 0.005
+    gripper_epsilon_outer: float = 0.08
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not self.robot_ip.strip():
+            raise ValueError("robot_ip must not be empty")
+        if self.control_mode not in ("realtime", "async"):
+            raise ValueError("control_mode must be 'realtime' or 'async'")
+        for name in (
+            "goal_tolerance",
+            "command_timeout",
+            "connection_timeout",
+            "teleop_translation_speed",
+            "teleop_ik_damping",
+            "gripper_speed",
+            "gripper_max_width",
+            "gripper_command_tolerance",
+            "gripper_timeout",
+            "gripper_grasp_force",
+        ):
+            positive_finite(name, getattr(self, name))
+        if self.gripper_max_width > 0.08 or self.gripper_speed > 0.1:
+            raise ValueError("Franka Hand limits: max width <= 0.08 m and speed <= 0.1 m/s")
+        if self.gripper_mode not in {"move", "grasp"}:
+            raise ValueError("gripper_mode must be 'move' or 'grasp'")
+        if self.gripper_grasp_force > 70:
+            raise ValueError("gripper_grasp_force exceeds the 70 N continuous force limit")
+        for name in ("gripper_epsilon_inner", "gripper_epsilon_outer"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if self.max_relative_target is not None:
+            positive_finite("max_relative_target", self.max_relative_target)
+        for name in ("joint_lower_limits", "joint_upper_limits", "maximum_joint_velocities"):
+            values = getattr(self, name)
+            if values is None:
+                continue
+            if len(values) != 7 or not all(not isinstance(v, bool) and math.isfinite(v) for v in values):
+                raise ValueError(f"{name} must contain seven finite values")
+        if (self.joint_lower_limits is None) != (self.joint_upper_limits is None):
+            raise ValueError("Specify both joint_lower_limits and joint_upper_limits")
+        if self.joint_lower_limits is not None:
+            for lower, upper in zip(self.joint_lower_limits, self.joint_upper_limits, strict=True):
+                if lower >= upper:
+                    raise ValueError("Each joint lower limit must be less than its upper limit")
+        if self.maximum_joint_velocities is not None:
+            for velocity in self.maximum_joint_velocities:
+                positive_finite("maximum_joint_velocities", velocity)
+        for name, length in (
+            ("joint_impedance", 7),
+            ("collision_torque_thresholds", 7),
+            ("collision_force_thresholds", 6),
+        ):
+            values = getattr(self, name)
+            if values is not None:
+                if len(values) != length:
+                    raise ValueError(f"{name} must contain {length} values")
+                for value in values:
+                    positive_finite(name, value)
+        if (self.collision_torque_thresholds is None) != (self.collision_force_thresholds is None):
+            raise ValueError("Specify both collision_torque_thresholds and collision_force_thresholds")
+        feature_names = set(JOINT_NAMES) | {"gripper.pos"}
+        for name, camera in self.cameras.items():
+            keys = []
+            if getattr(camera, "use_rgb", True):
+                keys.append(name)
+            if getattr(camera, "use_depth", False):
+                keys.append(f"{name}_depth")
+            for key in keys:
+                if key in feature_names:
+                    raise ValueError(f"Duplicate observation feature: {key}")
+                feature_names.add(key)

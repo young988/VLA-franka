@@ -1,0 +1,95 @@
+INFO 2026-11-27 14:51:33 t_record.py:401 {'dataset': {'depth_encoder': {'crf': 30,
+                               'depth_max': 10.0,
+                               'depth_min': 0.01,
+                               'extra_options': {'x265-params': 'lossless=1'},
+                               'fast_decode': 0,
+                               'g': 2,
+                               'pix_fmt': 'gray12le',
+                               'preset': None,
+                               'shift': 3.5,
+                               'use_log': True,
+                               'vcodec': 'hevc',
+                               'video_backend': 'pyav'},
+             'encoder_queue_maxsize': 30,
+             'encoder_threads': None,
+             'episode_time_s': 1,
+             'fps': 30,
+             'no_stamp': False,
+             'num_episodes': 1,
+             'num_image_writer_processes': 0,
+             'num_image_writer_threads_per_camera': 4,
+             'private': None,
+             'push_to_hub': False,
+             'repo_id': 'local/franka_keyboard_cli',
+             'reset_time_s': 0,
+             'rgb_encoder': {'crf': 30,
+                             'extra_options': {},
+                             'fast_decode': 0,
+                             'g': 2,
+                             'pix_fmt': 'yuv420p',
+                             'preset': 12,
+                             'vcodec': 'libsvtav1',
+                             'video_backend': 'pyav'},
+             'root': '/tmp/franka_official_keyboard_cli_20261127',
+             'single_task': 'test official keyboard pipeline',
+             'streaming_encoding': False,
+             'tags': None,
+             'video': False,
+             'video_encoding_batch_size': 1},
+ 'display_compressed_images': False,
+ 'display_data': False,
+ 'display_ip': None,
+ 'display_mode': 'rerun',
+ 'display_port': None,
+ 'play_sounds': False,
+ 'resume': False,
+ 'robot': {'calibration_dir': PosixPath('/tmp/franka-keyboard-calibration'),
+           'cameras': {},
+           'collision_force_thresholds': None,
+           'collision_torque_thresholds': None,
+           'command_timeout': 0.5,
+           'connection_timeout': 10.0,
+           'goal_tolerance': 0.001,
+           'gripper_command_tolerance': 0.001,
+           'gripper_epsilon_inner': 0.005,
+           'gripper_epsilon_outer': 0.08,
+           'gripper_grasp_force': 40.0,
+           'gripper_max_width': 0.08,
+           'gripper_mode': 'grasp',
+           'gripper_speed': 0.05,
+           'gripper_timeout': 5.0,
+           'id': None,
+           'joint_impedance': None,
+           'joint_lower_limits': None,
+           'joint_upper_limits': None,
+           'max_relative_target': None,
+           'maximum_joint_velocities': None,
+           'mock': True,
+           'read_only': False,
+           'realtime': True,
+           'robot_ip': '172.16.0.2',
+           'teleop_ik_damping': 0.01,
+           'teleop_translation_speed': 0.02,
+           'use_gripper': False},
+ 'teleop': {'calibration_dir': PosixPath('/tmp/franka-keyboard-calibration'),
+            'id': None,
+            'use_gripper': False}}
+INFO 2026-11-27 14:51:34 _keyboard.py:89 pynput is available - enabling local keyboard listener.
+INFO 2026-11-27 14:51:39 a/franka.py:189 Connected FR3 at 172.16.0.2 (mock=True)
+INFO 2026-11-27 14:51:39 rd_input.py:375 Keyboard listener started (n=next, r=re-record, q=quit (or Esc)).
+INFO 2026-11-27 14:51:39 t_record.py:512 Streaming encoding is disabled. If you have capable hardware, consider enabling it for way faster episode saving. --dataset.streaming_encoding=true --dataset.encoder_threads=2 # --dataset.rgb_encoder.vcodec=auto. More info in the documentation: https://huggingface.co/docs/lerobot/streaming_video_encoding
+INFO 2026-11-27 14:51:39 ls/utils.py:151 Recording episode 0
+Map:   0%|          | 0/30 [00:00<?, ? examples/s]Map: 100%|██████████| 30/30 [00:00<00:00, 3942.26 examples/s]
+INFO 2026-11-27 14:51:40 le_timer.py:570 Cadence (episode 0): 29.88 Hz vs 30 Hz target · 30 ticks, 1.0 s measured · 0/29 ticks over the 33.3 ms budget (work mean 1.6 ms, worst 2.4 ms)
+INFO 2026-11-27 14:51:40 le_timer.py:617 Cadence summary — whole run, 1 episode · target 30 Hz (33.3 ms budget per tick): 30 ticks, 29 judged
+  effective cadence: 29.88 Hz over 1.0 s measured
+  ticks over the 33.3 ms work budget: 0/29 (0.0%) — work mean 1.6 ms, worst 2.4 ms
+  loop-body steps (share of measured work):
+    observe      mean   0.58 ms · worst   0.86 ms ·  36.1% of work · 30 calls
+    process_obs  mean   0.02 ms · worst   0.04 ms ·   1.4% of work · 30 calls
+    teleop       mean   0.63 ms · worst   1.07 ms ·  39.1% of work · 30 calls
+    send         mean   0.30 ms · worst   0.50 ms ·  18.7% of work · 30 calls
+    record       mean   0.03 ms · worst   0.09 ms ·   2.0% of work · 30 calls
+  pacing headroom: 31.8 ms slept per tick on average (max 32.3 ms) — near zero means the loop is saturated
+INFO 2026-11-27 14:51:40 ls/utils.py:151 Stop recording
+INFO 2026-11-27 14:51:40 ls/utils.py:151 Exiting

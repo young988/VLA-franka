@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-27",
+  "hardware_motion_performed": false,
+  "environment": {
+    "python": "/home/young/miniconda3/envs/lerobot/bin/python",
+    "lerobot": "/home/young/VLA/lerobot",
+    "plugin_editable": true,
+    "custom_keyboard_entrypoint_removed": true
+  },
+  "pipeline": "official keyboard_ee -> FrankaKeyboardEEToJoints -> FrankaRobot -> pylibfranka",
+  "offline_tests": {
+    "plugin": {
+      "passed": 253,
+      "seconds": 87.6
+    },
+    "framework_focused": {
+      "passed": 69
+    }
+  },
+  "official_cli_mock": {
+    "teleoperate": {
+      "exit_code": 0,
+      "ticks": 60,
+      "seconds": 2,
+      "effective_hz": 29.88,
+      "real_x11_listener": true
+    },
+    "record": {
+      "exit_code": 0,
+      "frames": 30,
+      "episodes": 1,
+      "action": {
+        "dtype": "float32",
+        "names": [
+          "joint_1.pos",
+          "joint_2.pos",
+          "joint_3.pos",
+          "joint_4.pos",
+          "joint_5.pos",
+          "joint_6.pos",
+          "joint_7.pos"
+        ],
+        "shape": [
+          7
+        ]
+      },
+      "real_x11_listener": true
+    },
+    "replay": {
+      "exit_code": 0,
+      "frames": 30,
+      "effective_hz": 29.88
+    }
+  },
+  "limits": [
+    "Mock does not validate physical FR3 tracking or native SDK completion timing.",
+    "Official keyboard_ee controls translation only; differential IK uses measured Jacobian and desired q_d reference."
+  ]
+}

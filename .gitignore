@@ -1,0 +1,40 @@
+# Upstream repositories managed independently (reproduced via scripts/setup_env.sh)
+/lerobot/
+/libfranka/
+
+# Binary packages and checksums
+*.deb
+*.deb.sha256
+
+# Local recorded datasets and generated media outputs
+/dataset/
+/datasets/
+/outputs/captured_images/
+/outputs/realsense_d435i/20*/
+*.mp4
+*.parquet
+
+# Runtime mock calibration directories
+**/calibration/*/mock/
+**/calibration/mock/
+
+# Python / build / test caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Editor and OS files (includes large C/C++ IntelliSense browse.vc.db)
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.tmp

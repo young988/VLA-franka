@@ -1,0 +1,47 @@
+{"event": "probe_config", "robot_ip": "172.16.0.2", "execute": true, "joint": 4, "delta_rad": 0.002, "seconds": 2.0, "feedback": "native", "resend_hz": 0, "maximum_joint_velocities": [2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26]}
+{"event": "calling", "method": "Robot"}
+{"event": "returned", "method": "Robot"}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "initial_state", "state": {"q": [-0.2716009318828583, -1.0228053331375122, -0.23040014505386353, -2.6026217937469482, -0.23530416190624237, 1.325003743171692, 0.5240442752838135], "q_d": [-0.27160346508026123, -1.0228030681610107, -0.23040485382080078, -2.6026179790496826, -0.23530402779579163, 1.325002908706665, 0.5240468382835388], "dq_d": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "robot_mode": "Idle", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.03}}
+{"event": "fixed_target", "q": [-0.2716009318828583, -1.0228053331375122, -0.23040014505386353, -2.6006217937469485, -0.23530416190624237, 1.325003743171692, 0.5240442752838135], "joint": 4, "delta_rad": 0.002}
+{"event": "calling", "method": "AsyncPositionControlHandler.configure"}
+{"event": "returned", "method": "AsyncPositionControlHandler.configure"}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "sample", "elapsed_s": 0.0007422050002787728, "sends": 0, "state": {"q": [-0.2716052532196045, -1.0228060483932495, -0.23039774596691132, -2.6026198863983154, -0.23530340194702148, 1.3250044584274292, 0.5240505337715149], "q_d": [-0.2716032862663269, -1.0228028297424316, -0.23040467500686646, -2.6026177406311035, -0.23530378937721252, 1.3250027894973755, 0.5240465402603149], "dq_d": [6.24999984211172e-07, 8.750000120016921e-07, 6.24999984211172e-07, 8.750000120016921e-07, 8.750000120016921e-07, -8.750000120016921e-07, -9.999999974752427e-07], "robot_mode": "Move", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.033}}
+{"event": "calling", "method": "handler.get_target_feedback"}
+{"event": "returned", "method": "handler.get_target_feedback"}
+{"event": "feedback", "status": "kIdle", "error": null}
+{"event": "calling", "method": "handler.set_joint_position_target"}
+{"event": "returned", "method": "handler.set_joint_position_target"}
+{"event": "send_result", "successful": true, "error": null}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "sample", "elapsed_s": 0.020198332000290975, "sends": 1, "state": {"q": [-0.27160438895225525, -1.0228064060211182, -0.23039846122264862, -2.6026203632354736, -0.23530292510986328, 1.325006127357483, 0.5240510702133179], "q_d": [-0.2716025710105896, -1.0228036642074585, -0.23040340840816498, -2.6026055812835693, -0.23530392348766327, 1.3250030279159546, 0.5240458250045776], "dq_d": [3.230573202017695e-05, -3.370217382325791e-05, 6.45620675641112e-05, 0.00296225817874074, -4.758608156407718e-06, 1.3292086805449799e-05, -3.0482713555102237e-05], "robot_mode": "Move", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.052}}
+{"event": "calling", "method": "handler.get_target_feedback"}
+{"event": "returned", "method": "handler.get_target_feedback"}
+{"event": "feedback", "status": "kExecuting", "error": null}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "sample", "elapsed_s": 0.04021665700020094, "sends": 1, "state": {"q": [-0.2715960443019867, -1.0227948427200317, -0.2304079532623291, -2.6021616458892822, -0.2352723479270935, 1.3248786926269531, 0.5240461230278015], "q_d": [-0.2716018259525299, -1.0228043794631958, -0.2304019033908844, -2.6017324924468994, -0.23530402779579163, 1.3250033855438232, 0.5240451097488403], "dq_d": [3.7456993595696986e-05, -3.9088368794182315e-05, 7.48051970731467e-05, 0.08725369721651077, -5.51529046788346e-06, 1.5424851881107315e-05, -3.5361459595151246e-05], "robot_mode": "Move", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.072}}
+{"event": "calling", "method": "handler.get_target_feedback"}
+{"event": "returned", "method": "handler.get_target_feedback"}
+{"event": "feedback", "status": "kExecuting", "error": null}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "sample", "elapsed_s": 0.06034739900042041, "sends": 1, "state": {"q": [-0.2715831398963928, -1.022642970085144, -0.2303832620382309, -2.601030111312866, -0.23525553941726685, 1.3250622749328613, 0.5240478515625], "q_d": [-0.2716010808944702, -1.0228052139282227, -0.23040041327476501, -2.60062837600708, -0.23530414700508118, 1.325003743171692, 0.524044394493103], "dq_d": [3.7515976146096364e-05, -3.9467216993216425e-05, 7.491443102480844e-05, 0.005164637695997953, -5.514164513442665e-06, 1.55353427544469e-05, -3.544378705555573e-05], "robot_mode": "Move", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.092}}
+{"event": "calling", "method": "handler.get_target_feedback"}
+{"event": "returned", "method": "handler.get_target_feedback"}
+{"event": "feedback", "status": "kTargetReached", "error": null}
+{"event": "calling", "method": "Robot.read_once"}
+{"event": "returned", "method": "Robot.read_once"}
+{"event": "sample", "elapsed_s": 0.08033596099994611, "sends": 1, "state": {"q": [-0.2716032564640045, -1.0227546691894531, -0.23041780292987823, -2.6009976863861084, -0.235267773270607, 1.324981451034546, 0.5240506529808044], "q_d": [-0.2716009318828583, -1.0228053331375122, -0.23040014505386353, -2.6006217002868652, -0.23530416190624237, 1.325003743171692, 0.5240442752838135], "dq_d": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "robot_mode": "Idle", "current_errors": "", "last_motion_errors": "", "control_command_success_rate": 0.0, "robot_time_s": 8247.112}}
+{"event": "calling", "method": "handler.get_target_feedback"}
+{"event": "returned", "method": "handler.get_target_feedback"}
+{"event": "feedback", "status": "kAborted", "error": "Unexpected reply to a Move command"}
+{"event": "calling", "method": "handler.stop_control"}
+{"event": "returned", "method": "handler.stop_control"}
+{"event": "calling", "method": "Robot.stop"}
+{"event": "returned", "method": "Robot.stop"}
+{"event": "error", "traceback": "Traceback (most recent call last):\n  File \"/home/young/VLA/lerobot_robot_franka/examples/probe_async_position.py\", line 120, in _worker\n    run_probe(args, pylibfranka, connection.send, cancelled=cancel.is_set)\n  File \"/home/young/VLA/lerobot_robot_franka/examples/probe_async_position.py\", line 82, in run_probe\n    raise RuntimeError(feedback.error_message or \"Native async control aborted\")\nRuntimeError: Unexpected reply to a Move command\n"}

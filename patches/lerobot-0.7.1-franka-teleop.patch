@@ -1,0 +1,1030 @@
+diff --git a/src/lerobot/policies/g05/__init__.py b/src/lerobot/policies/g05/__init__.py
+index c96769c75..4b7b2de36 100644
+--- a/src/lerobot/policies/g05/__init__.py
++++ b/src/lerobot/policies/g05/__init__.py
+@@ -4,8 +4,26 @@
+ 
+ """OpenGalaxea G0.5 policy integration."""
+ 
++from typing import TYPE_CHECKING, Any
++
+ from .configuration_g05 import G05Config
+-from .modeling_g05 import G05Policy
+-from .processor_g05 import make_g05_pre_post_processors
++
++if TYPE_CHECKING:
++    from .modeling_g05 import G05Policy
++    from .processor_g05 import make_g05_pre_post_processors
+ 
+ __all__ = ["G05Config", "G05Policy", "make_g05_pre_post_processors"]
++
++
++def __getattr__(name: str) -> Any:
++    # Registering policy configs also happens during teleoperation and recording.
++    # Import the optional G0.5 model dependencies only when G0.5 is requested.
++    if name == "G05Policy":
++        from .modeling_g05 import G05Policy
++
++        return G05Policy
++    if name == "make_g05_pre_post_processors":
++        from .processor_g05 import make_g05_pre_post_processors
++
++        return make_g05_pre_post_processors
++    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+diff --git a/src/lerobot/policies/wall_oss_05/__init__.py b/src/lerobot/policies/wall_oss_05/__init__.py
+index 849c3bd6e..9a2a524c6 100644
+--- a/src/lerobot/policies/wall_oss_05/__init__.py
++++ b/src/lerobot/policies/wall_oss_05/__init__.py
+@@ -16,8 +16,25 @@
+ 
+ """Wall-OSS-0.5 policy integration."""
+ 
++from typing import TYPE_CHECKING, Any
++
+ from .configuration_wall_oss_05 import WallOSS05Config
+-from .modeling_wall_oss_05 import WallOSS05Policy
+-from .processor_wall_oss_05 import make_wall_oss_05_pre_post_processors
++
++if TYPE_CHECKING:
++    from .modeling_wall_oss_05 import WallOSS05Policy
++    from .processor_wall_oss_05 import make_wall_oss_05_pre_post_processors
+ 
+ __all__ = ["WallOSS05Config", "WallOSS05Policy", "make_wall_oss_05_pre_post_processors"]
++
++
++def __getattr__(name: str) -> Any:
++    # Hardware-only recording must not import optional model implementations.
++    if name == "WallOSS05Policy":
++        from .modeling_wall_oss_05 import WallOSS05Policy
++
++        return WallOSS05Policy
++    if name == "make_wall_oss_05_pre_post_processors":
++        from .processor_wall_oss_05 import make_wall_oss_05_pre_post_processors
++
++        return make_wall_oss_05_pre_post_processors
++    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+diff --git a/src/lerobot/processor/factory.py b/src/lerobot/processor/factory.py
+index 1e461d1d6..9023f7254 100644
+--- a/src/lerobot/processor/factory.py
++++ b/src/lerobot/processor/factory.py
+@@ -14,9 +14,12 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++from __future__ import annotations
++
++import math
+ from dataclasses import dataclass
+ from pathlib import Path
+-from typing import Any
++from typing import TYPE_CHECKING, Any
+ 
+ import torch
+ 
+@@ -46,6 +49,10 @@ from .pipeline import (
+ from .relative_action_processor import AbsoluteActionsProcessorStep, RelativeActionsProcessorStep
+ from .rename_processor import RenameObservationsProcessorStep
+ 
++if TYPE_CHECKING:
++    from lerobot.robots import Robot
++    from lerobot.teleoperators import Teleoperator
++
+ 
+ def make_default_teleop_action_processor() -> RobotProcessorPipeline[
+     tuple[RobotAction, RobotObservation], RobotAction
+@@ -78,8 +85,28 @@ def make_default_robot_observation_processor() -> RobotProcessorPipeline[RobotOb
+     return robot_observation_processor
+ 
+ 
+-def make_default_processors():
++def make_default_processors(
++    robot: Robot | None = None,
++    teleop: Teleoperator | None = None,
++    fps: float | None = None,
++) -> tuple[
++    RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction],
++    RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction],
++    RobotProcessorPipeline[RobotObservation, RobotObservation],
++]:
++    """Build identity pipelines, using an optional robot-provided teleop adapter.
++
++    Supplying both devices and their loop rate lets hardware plugins adapt a
++    different teleoperator action space without replacing the standard CLI loop.
++    Calls without a device pair retain the existing identity behavior.
++    """
+     teleop_action_processor = make_default_teleop_action_processor()
++    if robot is not None and teleop is not None:
++        if fps is None or not math.isfinite(fps) or fps <= 0:
++            raise ValueError("A finite, positive fps is required when adapting a teleoperator to a robot.")
++        adapter = robot.make_teleop_action_processor(teleop, fps)
++        if adapter is not None:
++            teleop_action_processor = adapter
+     robot_action_processor = make_default_robot_action_processor()
+     robot_observation_processor = make_default_robot_observation_processor()
+     return (teleop_action_processor, robot_action_processor, robot_observation_processor)
+diff --git a/src/lerobot/robots/robot.py b/src/lerobot/robots/robot.py
+index 49520e431..ac8b94159 100644
+--- a/src/lerobot/robots/robot.py
++++ b/src/lerobot/robots/robot.py
+@@ -12,10 +12,13 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++from __future__ import annotations
++
+ import abc
+ import builtins
+ import logging
+ from pathlib import Path
++from typing import TYPE_CHECKING
+ 
+ import draccus
+ 
+@@ -25,6 +28,10 @@ from lerobot.utils.constants import HF_LEROBOT_CALIBRATION, ROBOTS
+ 
+ from .config import RobotConfig
+ 
++if TYPE_CHECKING:
++    from lerobot.processor import RobotProcessorPipeline
++    from lerobot.teleoperators import Teleoperator
++
+ logger = logging.getLogger(__name__)
+ 
+ 
+@@ -56,6 +63,43 @@ class Robot(abc.ABC):
+         """Retain a safe controller command when command hold is explicitly supported."""
+         raise NotImplementedError(f"{self.name} does not implement command hold")
+ 
++    def make_teleop_action_processor(
++        self, teleop: Teleoperator, fps: float
++    ) -> RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction] | None:
++        """Optionally adapt a teleoperator to this robot in the standard CLI pipelines.
++
++        Called before connecting either device. Return ``None`` to retain identity
++        processing, or a pipeline that maps raw teleoperator actions to this robot's
++        action space. ``fps`` is the control-loop rate, for scaling delta commands.
++
++        Recording saves this pipeline's output as dataset actions. Its feature
++        transformation must therefore describe those outputs; for a joint-position
++        robot, emitting the robot's joint action features keeps standard replay and
++        policy execution compatible. The robot action and observation pipelines stay
++        unchanged. Creating the processor must not connect or actuate hardware.
++        """
++        return None
++
++    def prepare_teleoperation(
++        self,
++        teleop: Teleoperator,
++        teleop_action_processor: RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction],
++        robot_action_processor: RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction],
++        fps: float,
++    ) -> None:
++        """Optionally align with a teleoperator before the standard control loop.
++
++        Both devices are connected when this hook runs. Implementations can read an
++        initial teleoperator action and use the supplied pipelines to prepare the
++        robot before returning. Raise on failure to prevent the control loop from
++        starting; the caller disconnects both devices, including on interruption.
++
++        This runs once per teleoperation or recording session. Preparation happens
++        before the first recording episode, so its motion is not saved as training
++        data. Robots that do not require preparation retain the default no-op.
++        """
++        return None
++
+     def __init__(self, config: RobotConfig):
+         self.robot_type = self.name
+         self.id = config.id
+diff --git a/src/lerobot/scripts/lerobot_record.py b/src/lerobot/scripts/lerobot_record.py
+index 69ed900b2..24861ec70 100644
+--- a/src/lerobot/scripts/lerobot_record.py
++++ b/src/lerobot/scripts/lerobot_record.py
+@@ -154,7 +154,7 @@ from lerobot.teleoperators import (  # noqa: F401
+     so_leader,
+     unitree_g1,
+ )
+-from lerobot.teleoperators.keyboard import KeyboardTeleop
++from lerobot.teleoperators.keyboard import KeyboardEndEffectorTeleop, KeyboardTeleop
+ from lerobot.utils.constants import ACTION, OBS_STR
+ from lerobot.utils.cycle_timer import CycleTimer
+ from lerobot.utils.feature_utils import build_dataset_frame, combine_feature_dicts
+@@ -413,13 +413,17 @@ def record(
+     check_control_rate(robot, cfg.dataset.fps, "--dataset.fps")
+     teleop = make_teleoperator_from_config(cfg.teleop) if cfg.teleop is not None else None
+ 
+-    # Fall back to identity pipelines when the caller doesn't supply processors.
++    # Use the robot's teleop adapter when available; explicit caller pipelines take precedence.
+     if (
+         teleop_action_processor is None
+         or robot_action_processor is None
+         or robot_observation_processor is None
+     ):
+-        _t, _r, _o = make_default_processors()
++        _t, _r, _o = make_default_processors(
++            robot=robot,
++            teleop=teleop if teleop_action_processor is None and isinstance(teleop, Teleoperator) else None,
++            fps=cfg.dataset.fps,
++        )
+         teleop_action_processor = teleop_action_processor or _t
+         robot_action_processor = robot_action_processor or _r
+         robot_observation_processor = robot_observation_processor or _o
+@@ -497,8 +501,19 @@ def record(
+         if teleop is not None:
+             teleop.connect()
+         robot.connect()
++        if teleop is not None:
++            robot.prepare_teleoperation(
++                teleop=teleop,
++                teleop_action_processor=teleop_action_processor,
++                robot_action_processor=robot_action_processor,
++                fps=cfg.dataset.fps,
++            )
+ 
+-        listener, events = init_keyboard_listener()
++        # keyboard_ee reserves Left/Right for motion; use n/r/q for episode controls.
++        if isinstance(teleop, KeyboardEndEffectorTeleop):
++            listener, events = init_keyboard_listener(use_arrow_keys=False)
++        else:
++            listener, events = init_keyboard_listener()
+ 
+         if not cfg.dataset.streaming_encoding:
+             logging.info(
+@@ -571,23 +586,27 @@ def record(
+     finally:
+         # First, and in `finally`: ^C is how most recording sessions end, and the summary
+         # is most useful before the video encoding and the hub upload scroll it away.
+-        timer.log_run_summary()
+-
+-        log_say("Stop recording", cfg.play_sounds, blocking=True)
+-
+-        if dataset:
+-            dataset.finalize()
+-
+-        if robot.is_connected:
+-            robot.disconnect()
+-        if teleop and teleop.is_connected:
+-            teleop.disconnect()
+-
+-        if listener is not None:
+-            listener.stop()
+-
+-        if cfg.display_data:
+-            shutdown_visualization(cfg.display_mode)
++        try:
++            timer.log_run_summary()
++            log_say("Stop recording", cfg.play_sounds, blocking=True)
++            if dataset:
++                dataset.finalize()
++        finally:
++            # A preparation or finalization failure must still release both devices.
++            try:
++                if robot.is_connected:
++                    robot.disconnect()
++            finally:
++                try:
++                    if teleop and teleop.is_connected:
++                        teleop.disconnect()
++                finally:
++                    try:
++                        if listener is not None:
++                            listener.stop()
++                    finally:
++                        if cfg.display_data:
++                            shutdown_visualization(cfg.display_mode)
+ 
+         if cfg.dataset.push_to_hub:
+             if dataset and dataset.num_episodes > 0:
+diff --git a/src/lerobot/scripts/lerobot_teleoperate.py b/src/lerobot/scripts/lerobot_teleoperate.py
+index b0f65f5b5..c29bda161 100644
+--- a/src/lerobot/scripts/lerobot_teleoperate.py
++++ b/src/lerobot/scripts/lerobot_teleoperate.py
+@@ -275,12 +275,23 @@ def teleoperate(cfg: TeleoperateConfig):
+     teleop = make_teleoperator_from_config(cfg.teleop)
+     robot = make_robot_from_config(cfg.robot)
+     check_control_rate(robot, cfg.fps, "--fps")
+-    teleop_action_processor, robot_action_processor, robot_observation_processor = make_default_processors()
+-
+-    teleop.connect()
+-    robot.connect()
++    teleop_action_processor, robot_action_processor, robot_observation_processor = make_default_processors(
++        robot=robot, teleop=teleop, fps=cfg.fps
++    )
+ 
+     try:
++        teleop.connect()
++        if not teleop.is_connected:
++            raise ConnectionError(
++                "Teleoperator did not connect. Check its device or keyboard display connection."
++            )
++        robot.connect()
++        robot.prepare_teleoperation(
++            teleop=teleop,
++            teleop_action_processor=teleop_action_processor,
++            robot_action_processor=robot_action_processor,
++            fps=cfg.fps,
++        )
+         teleop_loop(
+             teleop=teleop,
+             robot=robot,
+@@ -296,10 +307,16 @@ def teleoperate(cfg: TeleoperateConfig):
+     except KeyboardInterrupt:
+         pass
+     finally:
+-        if cfg.display_data:
+-            shutdown_visualization(cfg.display_mode)
+-        teleop.disconnect()
+-        robot.disconnect()
++        try:
++            if teleop.is_connected:
++                teleop.disconnect()
++        finally:
++            try:
++                if robot.is_connected:
++                    robot.disconnect()
++            finally:
++                if cfg.display_data:
++                    shutdown_visualization(cfg.display_mode)
+ 
+ 
+ def main():
+diff --git a/src/lerobot/teleoperators/keyboard/teleop_keyboard.py b/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
+index 460e97a88..97f8085e6 100644
+--- a/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
++++ b/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
+@@ -180,31 +180,33 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+     @check_if_not_connected
+     def get_action(self) -> RobotAction:
+         self._drain_pressed_keys()
+-        delta_x = 0.0
+-        delta_y = 0.0
+-        delta_z = 0.0
+-        gripper_action = 1.0
++        pressed = self.current_pressed
++        # Released keys remain in the state dictionary. Compute each axis from both
++        # active states so stale releases cannot overwrite a held opposite key.
++        delta_x = float(pressed.get(keyboard.Key.left, False)) - float(pressed.get(keyboard.Key.right, False))
++        delta_y = float(pressed.get(keyboard.Key.down, False)) - float(pressed.get(keyboard.Key.up, False))
++        delta_z = float(pressed.get(keyboard.Key.shift_r, False)) - float(
++            pressed.get(keyboard.Key.shift, False)
++        )
++        # Gripper actions are 0 (close), 1 (stay), 2 (open); opposing keys cancel.
++        gripper_action = (
++            1.0
++            + float(pressed.get(keyboard.Key.ctrl_r, False))
++            - float(pressed.get(keyboard.Key.ctrl_l, False))
++        )
+ 
+-        # Generate action based on current key states
+-        for key, val in self.current_pressed.items():
+-            if key == keyboard.Key.up:
+-                delta_y = -int(val)
+-            elif key == keyboard.Key.down:
+-                delta_y = int(val)
+-            elif key == keyboard.Key.left:
+-                delta_x = int(val)
+-            elif key == keyboard.Key.right:
+-                delta_x = -int(val)
+-            elif key == keyboard.Key.shift:
+-                delta_z = -int(val)
+-            elif key == keyboard.Key.shift_r:
+-                delta_z = int(val)
+-            elif key == keyboard.Key.ctrl_r:
+-                # Gripper actions are expected to be between 0 (close), 1 (stay), 2 (open)
+-                gripper_action = int(val) + 1
+-            elif key == keyboard.Key.ctrl_l:
+-                gripper_action = int(val) - 1
+-            elif val:
++        control_keys = {
++            keyboard.Key.up,
++            keyboard.Key.down,
++            keyboard.Key.left,
++            keyboard.Key.right,
++            keyboard.Key.shift,
++            keyboard.Key.shift_r,
++            keyboard.Key.ctrl_r,
++            keyboard.Key.ctrl_l,
++        }
++        for key, val in pressed.items():
++            if val and key not in control_keys:
+                 # If the key is pressed, add it to the misc_keys_queue
+                 # this will record key presses that are not part of the delta_x, delta_y, delta_z
+                 # this is useful for retrieving other events like interventions for RL, episode success, etc.
+diff --git a/src/lerobot/utils/keyboard_input.py b/src/lerobot/utils/keyboard_input.py
+index b53ab8ffa..085cb0a2d 100644
+--- a/src/lerobot/utils/keyboard_input.py
++++ b/src/lerobot/utils/keyboard_input.py
+@@ -396,7 +396,7 @@ def create_key_listener(dispatch: Callable[[str], None], *, controls_help: str =
+     return None
+ 
+ 
+-def init_keyboard_listener():
++def init_keyboard_listener(*, use_arrow_keys: bool = True):
+     """Initialize a non-blocking keyboard listener for interactive recording controls.
+ 
+     Backend selection:
+@@ -415,6 +415,9 @@ def init_keyboard_listener():
+     reliable choice over high-latency SSH/VNC links, where arrow-key escape sequences can
+     be split, delayed, or intercepted by the terminal.
+ 
++    Set ``use_arrow_keys=False`` when a teleoperator reserves Left/Right for motion.
++    The recording controls then use n/r/q (Esc still quits).
++
+     Returns:
+         A tuple ``(listener, events)`` where ``listener`` exposes ``.stop()`` or is
+         ``None``, and ``events`` is the dict of flags (``exit_early``,
+@@ -431,13 +434,16 @@ def init_keyboard_listener():
+     # over laggy SSH/VNC links. Case-insensitive so Shift+letter still works.
+     def on_key(name: str) -> None:
+         key = name.lower()
+-        if key in ("right", "n"):
++        if key == "n" or (use_arrow_keys and key == "right"):
+             apply_recording_control("right", events)
+-        elif key in ("left", "r"):
++        elif key == "r" or (use_arrow_keys and key == "left"):
+             apply_recording_control("left", events)
+         elif key in ("esc", "q"):
+             apply_recording_control("esc", events)
+         # other keys (incl. up/down) are intentionally ignored
+ 
+-    listener = create_key_listener(on_key, controls_help="Right/Left/Esc, or n=next, r=re-record, q=quit")
++    controls_help = "n=next, r=re-record, q=quit (or Esc)"
++    if use_arrow_keys:
++        controls_help = "Right/Left/Esc, or n=next, r=re-record, q=quit"
++    listener = create_key_listener(on_key, controls_help=controls_help)
+     return listener, events
+diff --git a/tests/processor/test_robot_teleop_factory.py b/tests/processor/test_robot_teleop_factory.py
+new file mode 100644
+index 000000000..2fde491de
+--- /dev/null
++++ b/tests/processor/test_robot_teleop_factory.py
+@@ -0,0 +1,73 @@
++# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++from unittest.mock import Mock
++
++import pytest
++
++from lerobot.processor import make_default_processors
++from lerobot.robots import Robot
++from lerobot.teleoperators import Teleoperator
++
++
++def test_no_context_preserves_all_identity_pipelines():
++    teleop_processor, robot_processor, observation_processor = make_default_processors()
++    action = {"joint_1.pos": 0.25}
++    observation = {"joint_1.pos": 0.2}
++
++    assert teleop_processor((action, observation)) == action
++    assert robot_processor((action, observation)) == action
++    assert observation_processor(observation) == observation
++
++
++def test_robot_adapter_is_selected_for_device_pair():
++    robot = Mock(spec=Robot)
++    teleop = Mock(spec=Teleoperator)
++    adapter = Mock(return_value={"joint_1.pos": 0.25})
++    robot.make_teleop_action_processor.return_value = adapter
++
++    teleop_processor, robot_processor, observation_processor = make_default_processors(robot, teleop, 30)
++
++    robot.make_teleop_action_processor.assert_called_once_with(teleop, 30)
++    assert teleop_processor is adapter
++    action = teleop_processor(({"delta_z": 1.0}, {"joint_1.pos": 0.2}))
++    assert robot_processor((action, {})) == {"joint_1.pos": 0.25}
++    assert observation_processor({"joint_1.pos": 0.2}) == {"joint_1.pos": 0.2}
++
++
++def test_robot_default_hook_retains_identity():
++    robot = Mock(spec=Robot)
++    teleop = Mock(spec=Teleoperator)
++    robot.make_teleop_action_processor.side_effect = lambda device, fps: Robot.make_teleop_action_processor(
++        robot, device, fps
++    )
++
++    teleop_processor, _, _ = make_default_processors(robot, teleop, 30)
++    action = {"joint_1.pos": 0.25}
++    assert teleop_processor((action, {})) == action
++
++
++@pytest.mark.parametrize("fps", [None, 0, -1, float("nan"), float("inf")])
++def test_adapter_requires_valid_loop_rate_before_calling_robot(fps):
++    robot = Mock(spec=Robot)
++    with pytest.raises(ValueError, match="positive fps"):
++        make_default_processors(robot, Mock(spec=Teleoperator), fps)
++    robot.make_teleop_action_processor.assert_not_called()
++
++
++def test_no_teleoperator_does_not_create_adapter():
++    robot = Mock(spec=Robot)
++    teleop_processor, _, _ = make_default_processors(robot=robot)
++    robot.make_teleop_action_processor.assert_not_called()
++    assert teleop_processor(({"joint_1.pos": 0.25}, {})) == {"joint_1.pos": 0.25}
+diff --git a/tests/scripts/test_teleoperate_cleanup.py b/tests/scripts/test_teleoperate_cleanup.py
+new file mode 100644
+index 000000000..9c51e7ba2
+--- /dev/null
++++ b/tests/scripts/test_teleoperate_cleanup.py
+@@ -0,0 +1,130 @@
++# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++from unittest.mock import Mock
++
++import pytest
++
++from lerobot.scripts import lerobot_teleoperate as cli
++from lerobot.utils.errors import DeviceNotConnectedError
++from tests.mocks.mock_robot import MockRobotConfig
++from tests.mocks.mock_teleop import MockTeleopConfig
++
++
++class FakeDevice:
++    def __init__(self):
++        self.is_connected = False
++        self.connect_called = False
++        self.disconnect_called = False
++        self.available = True
++        self.connect_error = None
++        self.disconnect_error = None
++
++    def connect(self):
++        self.connect_called = True
++        self.is_connected = self.available
++        if self.connect_error is not None:
++            raise self.connect_error
++
++    def disconnect(self):
++        self.disconnect_called = True
++        if not self.is_connected:
++            raise DeviceNotConnectedError("Already disconnected")
++        self.is_connected = False
++        if self.disconnect_error is not None:
++            raise self.disconnect_error
++
++    def make_teleop_action_processor(self, teleop, fps):
++        return None
++
++    def prepare_teleoperation(self, **kwargs):
++        pass
++
++
++@pytest.fixture
++def session(monkeypatch):
++    teleop = FakeDevice()
++    robot = FakeDevice()
++    loop = Mock()
++    monkeypatch.setattr(cli, "make_teleoperator_from_config", lambda _: teleop)
++    monkeypatch.setattr(cli, "make_robot_from_config", lambda _: robot)
++    monkeypatch.setattr(cli, "check_control_rate", lambda *args: None)
++    monkeypatch.setattr(cli, "init_logging", lambda: None)
++    monkeypatch.setattr(cli, "teleop_loop", loop)
++    cfg = cli.TeleoperateConfig(robot=MockRobotConfig(), teleop=MockTeleopConfig())
++    return cfg, teleop, robot, loop
++
++
++def test_unavailable_keyboard_does_not_connect_robot(session):
++    cfg, teleop, robot, loop = session
++    # KeyboardTeleop.connect() returns with no live listener when X11 is unavailable.
++    teleop.available = False
++    with pytest.raises(ConnectionError, match="Teleoperator did not connect"):
++        cli.teleoperate(cfg)
++    assert not robot.connect_called
++    assert not teleop.disconnect_called
++    loop.assert_not_called()
++
++
++def test_escape_disconnected_keyboard_still_disconnects_robot(session):
++    cfg, teleop, robot, loop = session
++
++    def escape_during_loop(**kwargs):
++        teleop.is_connected = False
++        raise DeviceNotConnectedError("Keyboard disconnected after Esc")
++
++    loop.side_effect = escape_during_loop
++    with pytest.raises(DeviceNotConnectedError, match="after Esc"):
++        cli.teleoperate(cfg)
++    assert not teleop.disconnect_called
++    assert robot.disconnect_called
++
++
++@pytest.mark.parametrize("device_name", ["teleop", "robot"])
++def test_connection_failure_cleans_up_devices_that_connected(session, device_name):
++    cfg, teleop, robot, loop = session
++    device = teleop if device_name == "teleop" else robot
++    device.connect_error = RuntimeError(f"{device_name} setup failed after opening")
++    with pytest.raises(RuntimeError, match="setup failed"):
++        cli.teleoperate(cfg)
++    assert teleop.disconnect_called
++    assert robot.disconnect_called == (device_name == "robot")
++    loop.assert_not_called()
++
++
++def test_teleop_disconnect_failure_still_disconnects_robot(session):
++    cfg, teleop, robot, _ = session
++    teleop.disconnect_error = RuntimeError("teleop cleanup failed")
++    with pytest.raises(RuntimeError, match="teleop cleanup failed"):
++        cli.teleoperate(cfg)
++    assert robot.disconnect_called
++
++
++def test_visualization_cleanup_failure_occurs_after_device_cleanup(session, monkeypatch):
++    cfg, teleop, robot, _ = session
++    cfg.display_data = True
++    monkeypatch.setattr(cli, "init_visualization", Mock())
++    monkeypatch.setattr(cli, "shutdown_visualization", Mock(side_effect=RuntimeError("viz cleanup failed")))
++    with pytest.raises(RuntimeError, match="viz cleanup failed"):
++        cli.teleoperate(cfg)
++    assert teleop.disconnect_called
++    assert robot.disconnect_called
++
++
++def test_keyboard_interrupt_disconnects_both_devices(session):
++    cfg, teleop, robot, loop = session
++    loop.side_effect = KeyboardInterrupt
++    cli.teleoperate(cfg)
++    assert teleop.disconnect_called
++    assert robot.disconnect_called
+diff --git a/tests/scripts/test_teleoperation_preparation.py b/tests/scripts/test_teleoperation_preparation.py
+new file mode 100644
+index 000000000..879eef281
+--- /dev/null
++++ b/tests/scripts/test_teleoperation_preparation.py
+@@ -0,0 +1,176 @@
++# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++from contextlib import nullcontext
++from types import SimpleNamespace
++from unittest.mock import Mock
++
++import pytest
++
++pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
++pytest.importorskip("deepdiff", reason="deepdiff is required (install lerobot[hardware])")
++
++from lerobot.configs.dataset import DatasetRecordConfig
++from lerobot.processor import make_default_processors
++from lerobot.scripts import lerobot_record, lerobot_teleoperate
++from tests.mocks.mock_robot import MockRobot, MockRobotConfig
++from tests.mocks.mock_teleop import MockTeleop, MockTeleopConfig
++
++pytestmark = [pytest.mark.dataset, pytest.mark.hardware]
++
++
++@pytest.fixture(params=["teleoperate", "record"])
++def session(request, monkeypatch, tmp_path):
++    mode = request.param
++    cli = lerobot_teleoperate if mode == "teleoperate" else lerobot_record
++    robot_cfg = MockRobotConfig()
++    teleop_cfg = MockTeleopConfig()
++    robot = MockRobot(robot_cfg)
++    teleop = MockTeleop(teleop_cfg)
++    events = []
++    processors = make_default_processors()
++
++    def prepare(**kwargs):
++        assert robot.is_connected and teleop.is_connected
++        assert kwargs == {
++            "teleop": teleop,
++            "teleop_action_processor": processors[0],
++            "robot_action_processor": processors[1],
++            "fps": 30,
++        }
++        events.append("prepare")
++
++    robot.prepare_teleoperation = Mock(side_effect=prepare)
++    monkeypatch.setattr(cli, "make_robot_from_config", lambda _: robot)
++    monkeypatch.setattr(cli, "make_teleoperator_from_config", lambda _: teleop)
++    monkeypatch.setattr(cli, "make_default_processors", lambda **kwargs: processors)
++    monkeypatch.setattr(cli, "init_logging", lambda: None)
++    loop = Mock(side_effect=lambda **kwargs: events.append("loop"))
++    dataset = None
++    listener = None
++    if mode == "teleoperate":
++        cfg = cli.TeleoperateConfig(robot=robot_cfg, teleop=teleop_cfg, fps=30)
++        monkeypatch.setattr(cli, "teleop_loop", loop)
++
++        def run():
++            return cli.teleoperate(cfg)
++
++    else:
++        cfg = cli.RecordConfig(
++            robot=robot_cfg,
++            teleop=teleop_cfg,
++            dataset=DatasetRecordConfig(
++                repo_id="test/startup",
++                single_task="test",
++                root=tmp_path / "dataset",
++                num_episodes=2,
++                reset_time_s=0,
++                push_to_hub=False,
++            ),
++            play_sounds=False,
++        )
++        dataset = Mock(num_episodes=0)
++
++        def save_episode():
++            dataset.num_episodes += 1
++            events.append("save")
++
++        dataset.save_episode.side_effect = save_episode
++        listener = Mock()
++        recording_events = {"stop_recording": False, "rerecord_episode": False, "exit_early": False}
++        monkeypatch.setattr(cli.LeRobotDataset, "create", lambda *args, **kwargs: dataset)
++        monkeypatch.setattr(cli, "VideoEncodingManager", lambda _: nullcontext())
++        monkeypatch.setattr(cli, "init_keyboard_listener", lambda: (listener, recording_events))
++        monkeypatch.setattr(cli, "log_say", lambda *args, **kwargs: None)
++        monkeypatch.setattr(cli, "start_episode", lambda _: events.append("episode"))
++        monkeypatch.setattr(cli, "record_loop", loop)
++
++        def run():
++            return cli.record(cfg)
++
++    return SimpleNamespace(
++        mode=mode,
++        cli=cli,
++        robot=robot,
++        teleop=teleop,
++        events=events,
++        loop=loop,
++        dataset=dataset,
++        listener=listener,
++        run=run,
++    )
++
++
++def test_preparation_runs_once_after_connection_before_any_episode_or_loop(session):
++    session.run()
++    session.robot.prepare_teleoperation.assert_called_once()
++    assert session.events[0] == "prepare"
++    if session.mode == "record":
++        assert session.events == ["prepare", "episode", "loop", "loop", "save", "episode", "loop", "save"]
++        session.dataset.save_episode.assert_called_with()
++        assert session.dataset.num_episodes == 2
++        session.listener.stop.assert_called_once()
++    else:
++        assert session.events == ["prepare", "loop"]
++    assert not session.robot.is_connected
++    assert not session.teleop.is_connected
++
++
++@pytest.mark.parametrize("error", [RuntimeError("startup failed"), KeyboardInterrupt()])
++def test_preparation_failure_does_not_start_loop_and_disconnects_both_devices(session, error):
++    session.robot.prepare_teleoperation.side_effect = error
++    if session.mode == "teleoperate" and isinstance(error, KeyboardInterrupt):
++        session.run()
++    else:
++        with pytest.raises(type(error)):
++            session.run()
++    session.loop.assert_not_called()
++    assert not session.robot.is_connected
++    assert not session.teleop.is_connected
++    if session.dataset is not None:
++        session.dataset.save_episode.assert_not_called()
++        session.dataset.finalize.assert_called_once()
++
++
++@pytest.mark.parametrize("session", ["record"], indirect=True)
++@pytest.mark.parametrize("cleanup_step", ["finalize", "summary", "log_say"])
++def test_record_cleanup_failure_after_preparation_failure_still_disconnects(
++    session, monkeypatch, cleanup_step
++):
++    session.robot.prepare_teleoperation.side_effect = RuntimeError("startup failed")
++    failure = Mock(side_effect=RuntimeError("cleanup failed"))
++    if cleanup_step == "finalize":
++        session.dataset.finalize = failure
++    elif cleanup_step == "summary":
++        monkeypatch.setattr(session.cli.CycleTimer, "log_run_summary", failure)
++    else:
++        monkeypatch.setattr(session.cli, "log_say", failure)
++    with pytest.raises(RuntimeError, match="cleanup failed"):
++        session.run()
++    session.loop.assert_not_called()
++    assert not session.robot.is_connected
++    assert not session.teleop.is_connected
++
++
++def test_default_preparation_does_not_read_or_send_commands():
++    robot = MockRobot(MockRobotConfig())
++    teleop = MockTeleop(MockTeleopConfig())
++    robot.get_observation = Mock(side_effect=AssertionError("Unexpected observation"))
++    robot.send_action = Mock(side_effect=AssertionError("Unexpected motion"))
++    teleop.get_action = Mock(side_effect=AssertionError("Unexpected teleop action"))
++    teleop_processor, robot_processor, _ = make_default_processors()
++    robot.prepare_teleoperation(teleop, teleop_processor, robot_processor, 30)
++    robot.get_observation.assert_not_called()
++    robot.send_action.assert_not_called()
++    teleop.get_action.assert_not_called()
+diff --git a/tests/teleoperators/test_keyboard_end_effector.py b/tests/teleoperators/test_keyboard_end_effector.py
+new file mode 100644
+index 000000000..4b764ac9a
+--- /dev/null
++++ b/tests/teleoperators/test_keyboard_end_effector.py
+@@ -0,0 +1,139 @@
++# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++"""Official keyboard EE key-state regressions, without a desktop or pynput backend."""
++
++from enum import Enum, auto
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from lerobot.teleoperators.keyboard import teleop_keyboard
++from lerobot.teleoperators.keyboard.configuration_keyboard import KeyboardEndEffectorTeleopConfig
++from lerobot.teleoperators.keyboard.teleop_keyboard import KeyboardEndEffectorTeleop
++
++
++class Key(Enum):
++    up = auto()
++    down = auto()
++    left = auto()
++    right = auto()
++    shift = auto()
++    shift_r = auto()
++    ctrl_l = auto()
++    ctrl_r = auto()
++    esc = auto()
++
++
++class Listener:
++    def __init__(self) -> None:
++        self.running = True
++
++    def is_alive(self) -> bool:
++        return self.running
++
++    def stop(self) -> None:
++        self.running = False
++
++
++@pytest.fixture
++def teleop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> KeyboardEndEffectorTeleop:
++    monkeypatch.setattr(teleop_keyboard, "require_package", lambda *args, **kwargs: None)
++    monkeypatch.setattr(teleop_keyboard, "keyboard", SimpleNamespace(Key=Key, Listener=Listener))
++    monkeypatch.setattr(teleop_keyboard, "PYNPUT_AVAILABLE", True)
++    device = KeyboardEndEffectorTeleop(KeyboardEndEffectorTeleopConfig(calibration_dir=tmp_path))
++    device.listener = Listener()
++    return device
++
++
++@pytest.mark.parametrize(
++    ("key", "axis", "value"),
++    [
++        (Key.left, "delta_x", 1.0),
++        (Key.right, "delta_x", -1.0),
++        (Key.up, "delta_y", -1.0),
++        (Key.down, "delta_y", 1.0),
++        (Key.shift, "delta_z", -1.0),
++        (Key.shift_r, "delta_z", 1.0),
++    ],
++)
++def test_direction_press_release(
++    teleop: KeyboardEndEffectorTeleop, key: Key, axis: str, value: float
++) -> None:
++    neutral = {"delta_x": 0.0, "delta_y": 0.0, "delta_z": 0.0, "gripper": 1.0}
++    assert teleop.get_action() == neutral
++    teleop._on_press(key)
++    assert teleop.get_action() == {**neutral, axis: value}
++    assert teleop.get_action() == {**neutral, axis: value}
++    teleop._on_release(key)
++    assert teleop.get_action() == neutral
++
++
++@pytest.mark.parametrize(
++    ("positive", "negative", "axis"),
++    [(Key.left, Key.right, "delta_x"), (Key.down, Key.up, "delta_y"), (Key.shift_r, Key.shift, "delta_z")],
++)
++@pytest.mark.parametrize("positive_first", [False, True])
++def test_opposite_keys_cancel_and_releasing_one_keeps_the_other(
++    teleop: KeyboardEndEffectorTeleop, positive: Key, negative: Key, axis: str, positive_first: bool
++) -> None:
++    first, second = (positive, negative) if positive_first else (negative, positive)
++    teleop._on_press(first)
++    teleop._on_press(second)
++    assert teleop.get_action()[axis] == 0.0
++    teleop._on_release(second)
++    assert teleop.get_action()[axis] == (1.0 if positive_first else -1.0)
++    teleop._on_release(first)
++    assert teleop.get_action()[axis] == 0.0
++    # Re-pressing the earlier key must work even though the later key retains False.
++    teleop._on_press(first)
++    assert teleop.get_action()[axis] == (1.0 if positive_first else -1.0)
++
++
++@pytest.mark.parametrize(("key", "expected"), [(Key.ctrl_l, 0.0), (Key.ctrl_r, 2.0)])
++def test_gripper_release_returns_neutral(
++    teleop: KeyboardEndEffectorTeleop, key: Key, expected: float
++) -> None:
++    teleop._on_press(key)
++    assert teleop.get_action()["gripper"] == expected
++    teleop._on_release(key)
++    assert teleop.get_action()["gripper"] == 1.0
++    teleop._on_press(key)
++    assert teleop.get_action()["gripper"] == expected
++
++
++@pytest.mark.parametrize("left_first", [False, True])
++def test_opposite_gripper_keys_cancel(teleop: KeyboardEndEffectorTeleop, left_first: bool) -> None:
++    first, second = (Key.ctrl_l, Key.ctrl_r) if left_first else (Key.ctrl_r, Key.ctrl_l)
++    teleop._on_press(first)
++    teleop._on_press(second)
++    assert teleop.get_action()["gripper"] == 1.0
++    teleop._on_release(second)
++    assert teleop.get_action()["gripper"] == (0.0 if left_first else 2.0)
++
++
++def test_disabled_gripper_omits_action_and_preserves_misc_keys(teleop: KeyboardEndEffectorTeleop) -> None:
++    teleop.config.use_gripper = False
++    teleop._on_press(Key.ctrl_l)
++    teleop._on_press(Key.up)
++    teleop._on_press(SimpleNamespace(char="s"))
++    assert teleop.get_action() == {"delta_x": 0.0, "delta_y": -1.0, "delta_z": 0.0}
++    assert teleop.misc_keys_queue.get_nowait() == "s"
++    assert teleop.misc_keys_queue.empty()
++    teleop.get_action()
++    assert teleop.misc_keys_queue.get_nowait() == "s"
++    teleop._on_release(SimpleNamespace(char="s"))
++    teleop.get_action()
++    assert teleop.misc_keys_queue.empty()
+diff --git a/tests/utils/test_keyboard_input.py b/tests/utils/test_keyboard_input.py
+index 2f0dee889..07c007faa 100644
+--- a/tests/utils/test_keyboard_input.py
++++ b/tests/utils/test_keyboard_input.py
+@@ -202,6 +202,29 @@ def test_init_terminal_key_routing(monkeypatch, key, flag):
+     assert events[flag] is True
+ 
+ 
++@pytest.mark.parametrize("key", ["left", "right", "up", "down"])
++def test_keyboard_teleop_motion_keys_do_not_control_recording(monkeypatch, key):
++    monkeypatch.setattr(ki, "pynput_can_capture", lambda: False)
++    _set_tty(monkeypatch, is_tty=True)
++    monkeypatch.setattr(TerminalKeyListener, "start", lambda self: None)
++    listener, events = init_keyboard_listener(use_arrow_keys=False)
++    listener._on_key(key)
++    assert not any(events.values())
++
++
++@pytest.mark.parametrize(
++    ("key", "flag"),
++    [("n", "exit_early"), ("r", "rerecord_episode"), ("q", "stop_recording"), ("esc", "stop_recording")],
++)
++def test_keyboard_teleop_recording_retains_letter_and_escape_controls(monkeypatch, key, flag):
++    monkeypatch.setattr(ki, "pynput_can_capture", lambda: False)
++    _set_tty(monkeypatch, is_tty=True)
++    monkeypatch.setattr(TerminalKeyListener, "start", lambda self: None)
++    listener, events = init_keyboard_listener(use_arrow_keys=False)
++    listener._on_key(key)
++    assert events[flag] is True
++
++
+ # --- Shared factory + pynput key resolver -----------------------------------
+ def test_resolve_pynput_key_char_fallback():
+     """Unmapped keys fall back to ``.char`` (and yield None when there is none)."""

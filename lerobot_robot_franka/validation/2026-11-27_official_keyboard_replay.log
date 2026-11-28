@@ -1,0 +1,43 @@
+INFO 2026-11-27 14:52:23 t_replay.py:108 {'dataset': {'episode': 0,
+             'fps': 30,
+             'repo_id': 'local/franka_keyboard_cli',
+             'root': '/tmp/franka_official_keyboard_cli_20261127'},
+ 'play_sounds': False,
+ 'robot': {'calibration_dir': PosixPath('/tmp/franka-keyboard-calibration'),
+           'cameras': {},
+           'collision_force_thresholds': None,
+           'collision_torque_thresholds': None,
+           'command_timeout': 0.5,
+           'connection_timeout': 10.0,
+           'goal_tolerance': 0.001,
+           'gripper_command_tolerance': 0.001,
+           'gripper_epsilon_inner': 0.005,
+           'gripper_epsilon_outer': 0.08,
+           'gripper_grasp_force': 40.0,
+           'gripper_max_width': 0.08,
+           'gripper_mode': 'grasp',
+           'gripper_speed': 0.05,
+           'gripper_timeout': 5.0,
+           'id': None,
+           'joint_impedance': None,
+           'joint_lower_limits': None,
+           'joint_upper_limits': None,
+           'max_relative_target': None,
+           'maximum_joint_velocities': None,
+           'mock': True,
+           'read_only': False,
+           'realtime': True,
+           'robot_ip': '172.16.0.2',
+           'teleop_ik_damping': 0.01,
+           'teleop_translation_speed': 0.02,
+           'use_gripper': False}}
+INFO 2026-11-27 14:52:28 a/franka.py:189 Connected FR3 at 172.16.0.2 (mock=True)
+INFO 2026-11-27 14:52:28 ls/utils.py:151 Replaying episode
+INFO 2026-11-27 14:52:29 le_timer.py:617 Cadence summary — whole run · target 30 Hz (33.3 ms budget per tick): 30 ticks, 29 judged
+  effective cadence: 29.88 Hz over 1.0 s measured
+  ticks over the 33.3 ms work budget: 0/29 (0.0%) — work mean 1.2 ms, worst 1.6 ms
+  loop-body steps (share of measured work):
+    read_frame  mean   0.19 ms · worst   0.34 ms ·  15.4% of work · 30 calls
+    observe     mean   0.59 ms · worst   0.80 ms ·  47.9% of work · 30 calls
+    send        mean   0.41 ms · worst   0.67 ms ·  33.2% of work · 30 calls
+  pacing headroom: 32.2 ms slept per tick on average (max 32.5 ms) — near zero means the loop is saturated

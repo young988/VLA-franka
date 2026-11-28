@@ -1,0 +1,72 @@
+{
+  "source": "/tmp/franka_sdk_probe.jsonl",
+  "sha256": "cd5112f6659963c4b99265aec5f01f413928dc5c6670e11b9196187007d4f5a9",
+  "sent_targets": 1,
+  "feedback_sequence": [
+    {
+      "status": "kIdle",
+      "error": null
+    },
+    {
+      "status": "kExecuting",
+      "error": null
+    },
+    {
+      "status": "kExecuting",
+      "error": null
+    },
+    {
+      "status": "kTargetReached",
+      "error": null
+    },
+    {
+      "status": "kAborted",
+      "error": "Unexpected reply to a Move command"
+    }
+  ],
+  "elapsed_at_idle_s": 0.08033596099994611,
+  "initial_j4_rad": -2.6026217937469482,
+  "last_j4_rad": -2.6009976863861084,
+  "measured_j4_change_rad": 0.0016241073608398438,
+  "measured_j4_change_deg": 0.09305449725225372,
+  "max_desired_target_error_rad": 9.346008322808075e-08,
+  "terminal_state": {
+    "q": [
+      -0.2716032564640045,
+      -1.0227546691894531,
+      -0.23041780292987823,
+      -2.6009976863861084,
+      -0.235267773270607,
+      1.324981451034546,
+      0.5240506529808044
+    ],
+    "q_d": [
+      -0.2716009318828583,
+      -1.0228053331375122,
+      -0.23040014505386353,
+      -2.6006217002868652,
+      -0.23530416190624237,
+      1.325003743171692,
+      0.5240442752838135
+    ],
+    "dq_d": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "robot_mode": "Idle",
+    "current_errors": "",
+    "last_motion_errors": "",
+    "control_command_success_rate": 0.0,
+    "robot_time_s": 8247.112
+  },
+  "stop_calls_returned": [
+    "handler.stop_control",
+    "Robot.stop"
+  ],
+  "conclusion": "The joint physically moved. Desired joints reached the requested target, then Idle and a native feedback exception followed. Actual final settling accuracy was not recorded. This supports retiring the completed handler before the next explicit target; it does not verify the patched keyboard loop on hardware."
+}
