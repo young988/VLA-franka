@@ -23,8 +23,8 @@ MENAGERIE_DIR = Path("/home/young/.cache/mujoco_menagerie")
 FR3_XML = MENAGERIE_DIR / "franka_fr3" / "fr3.xml"
 HAND_XML = MENAGERIE_DIR / "franka_emika_panda" / "hand.xml"
 
-# Default initial joint pose: raised over the tabletop looking into the workspace.
-FR3_HOME_Q = np.array([0.0, -0.45, 0.0, -2.15, 0.0, 1.72, 0.7854], dtype=np.float64)
+# Default initial joint pose: top-down hover over the workspace looking down at the targets.
+FR3_HOME_Q = np.array([0.0, -0.35, 0.0, -2.25, 0.0, 1.90, 0.7854], dtype=np.float64)
 
 # Scene layout constants in robot base frame (meters, tabletop z = 0.0).
 DEFAULT_LAYOUT = {
@@ -66,63 +66,17 @@ def build_fr3_workbench_spec(
             f"Missing Menagerie assets under {MENAGERIE_DIR}. Expected {FR3_XML} and {HAND_XML}."
         )
 
-    spec = mujoco.MjSpec.from_file(str(FR3_XML))
-    hand_spec = mujoco.MjSpec.from_file(str(HAND_XML))
+    # Point -Z toward (-0.15, 0, 0.99) (along +Z_hand toward fingertips, tilted slightly toward pinch axis).
+    # Camera frame: +X right (+Y_hand), +Y up (-X_hand), -Z forward (+Z_hand).
+    cam_quat = np.array(
+        _quat_from_lookat(
+            np.array([0.055, 0.0, 0.039]),
+            np.array([0.0, 0.0, 0.40]),
+            up=np.array([-1.0, 0.0, 0.0]),
+        ),
+        dtype=np.float64,
+    )
 
-    # Give the hand a pinch_site at the center between fingertip pads.
-    hand_body = hand_spec.body("hand")
-    pinch = hand_body.add_site()
-    pinch.name = "pinch_site"
-    pinch.pos = [0.0, 0.0, 0.1034]
-    pinch.size = [0.004, 0.004, 0.004]
-    pinch.rgba = [0.1, 0.9, 0.2, 0.7]
-    pinch.group = 4
-
-    # Mount wrist D435i camera housing and optical camera on hand.
-    # Looking mostly along +Z (toward fingertips) with slight downward pitch to center grasp target.
-    cam_mount = hand_body.add_body()
-    cam_mount.name = "wrist_d435i"
-    cam_mount.pos = [0.055, 0.0, 0.025]
-    # Rotate so camera -Z points roughly along hand +Z tilted slightly inward (-X).
-    # In hand frame: hand +Z is approach, hand +Y is finger closing axis.
-    # Camera frame: +X right, +Y up, -Z forward.
-    # Point -Z toward (-0.18, 0, 0.98) (forward along grasp + slightly toward jaw axis) and +Y along -X.
-    cam_rot = np.array([
-        [0.0, -1.0, 0.18],
-        [1.0, 0.0, 0.0],
-        [0.0, 0.18, -0.98],
-    ], dtype=np.float64)
-    u, _, vt = np.linalg.svd(cam_rot)
-    cam_rot = u @ vt
-    if np.linalg.det(cam_rot) < 0:
-        cam_rot[:, -1] *= -1
-    cam_quat = np.zeros(4, dtype=np.float64)
-    mujoco.mju_mat2Quat(cam_quat, cam_rot.flatten())
-
-    d435_box = cam_mount.add_geom()
-    d435_box.name = "wrist_d435i_housing"
-    d435_box.type = mujoco.mjtGeom.mjGEOM_BOX
-    d435_box.size = [0.012, 0.045, 0.012]
-    d435_box.rgba = [0.75, 0.77, 0.80, 1.0]
-    d435_box.contype = 0
-    d435_box.conaffinity = 0
-    d435_box.group = 2
-
-    wrist_cam = cam_mount.add_camera()
-    wrist_cam.name = "wrist_camera"
-    wrist_cam.pos = [0.0, 0.0, 0.014]
-    wrist_cam.quat = cam_quat.tolist()
-    wrist_cam.fovy = 42.5  # D435i vertical FOV (~42.5 deg at 1280x720)
-
-    attach_site = spec.site("attachment_site")
-    frame = attach_site.attach_body(hand_body, "", "")
-    # Align Franka Hand 45 deg offset to match real FR3 flange mounting.
-    frame.quat = [0.9238795, 0.0, 0.0, -0.3826834]
-
-    # Copy hand assets, contacts, tendons, equalities, actuators via compiled XML merge?
-    # MjSpec.attach_body attaches the body subtree; attach_spec? Actually spec.attach handles everything!
-    # Wait: let's check if attach_body carried hand's tendons/actuators. No, spec.attach() carries them!
-    # Let's rebuild using attach_site + hand_spec cleanly if attach() is available.
     spec2 = mujoco.MjSpec.from_file(str(FR3_XML))
     hand_spec2 = mujoco.MjSpec.from_file(str(HAND_XML))
     hb2 = hand_spec2.body("hand")
@@ -153,6 +107,14 @@ def build_fr3_workbench_spec(
     as2 = spec2.site("attachment_site")
     as2.quat = [0.9238795, 0.0, 0.0, -0.3826834]
     spec2.attach(hand_spec2, prefix="hand/", suffix="", site=as2)
+
+    # Exclude adjacent wrist-link mesh-sphere approximations across single joints.
+    ex57 = spec2.add_exclude()
+    ex57.bodyname1 = "fr3_link5"
+    ex57.bodyname2 = "fr3_link7"
+    ex46 = spec2.add_exclude()
+    ex46.bodyname1 = "fr3_link4"
+    ex46.bodyname2 = "fr3_link6"
 
     # Visual & lighting setup.
     spec2.visual.global_.offwidth = 1280
@@ -340,7 +302,8 @@ def build_fr3_workbench_spec(
         sg.size = [rad, 0.0, 0.0]
         sg.mass = 0.025
         sg.rgba = [0.95, 0.78, 0.08, 1.0]
-        sg.friction = [1.2, 0.02, 0.002]
+        sg.friction = [1.8, 0.04, 0.004]
+        sg.solref = [0.004, 1.0]
 
     stem = yc_body.add_geom()
     stem.name = "chili_stem"
@@ -360,8 +323,8 @@ def build_fr3_workbench_spec(
     front_cam.fovy = 42.5
 
     # --- Fixed Camera 2: High overhead/3-quarter view for clean rollout recording ---
-    ov_pos = np.array([0.92, -0.58, 0.72], dtype=np.float64)
-    ov_target = np.array([0.34, -0.08, 0.10], dtype=np.float64)
+    ov_pos = np.array([1.12, -0.68, 0.90], dtype=np.float64)
+    ov_target = np.array([0.30, -0.08, 0.16], dtype=np.float64)
     ov_cam = wb.add_camera()
     ov_cam.name = "overview_camera"
     ov_cam.pos = ov_pos.tolist()
@@ -421,10 +384,11 @@ if __name__ == "__main__":
     print(f"Compiled OK: nq={model.nq}, nu={model.nu}, ncam={model.ncam}, xml={xml_path}")
 
     renderer = mujoco.Renderer(model, height=720, width=1280)
-    for cam_name in ("front_camera", "wrist_camera", "overview_camera"):
+    for cam_name in ("front_camera", "hand/wrist_camera", "overview_camera"):
         renderer.update_scene(data, camera=cam_name)
         rgb = renderer.render()
-        out_png = sim_dir / f"preview_{cam_name}.png"
+        safe_name = cam_name.replace("/", "_")
+        out_png = sim_dir / f"preview_{safe_name}.png"
         cv2.imwrite(str(out_png), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
         print(f"Rendered {out_png}")
     renderer.close()

@@ -131,6 +131,7 @@ class FrankaRobot(Robot):
                     grasp_force=config.gripper_grasp_force,
                     epsilon_inner=config.gripper_epsilon_inner,
                     epsilon_outer=config.gripper_epsilon_outer,
+                    ignore_stream_failures=config.gripper_ignore_stream_failures,
                 )
             )
 
@@ -289,10 +290,15 @@ class FrankaRobot(Robot):
             measured_max = state["max_width"]
             if not math.isfinite(measured_max) or measured_max <= 0:
                 raise RuntimeError("Gripper maximum width is unknown; perform explicit home_gripper() first")
-            upper = min(measured_max, self.config.gripper_max_width + self.config.gripper_command_tolerance)
-            if not 0 <= values["gripper.pos"] <= upper:
-                raise ValueError("gripper.pos must lie within the configured/measured width limits (meters)")
-            values["gripper.pos"] = min(values["gripper.pos"], self.config.gripper_max_width, measured_max)
+            if self.config.clamp_gripper_width:
+                values["gripper.pos"] = min(
+                    max(values["gripper.pos"], 0.0), self.config.gripper_max_width, measured_max
+                )
+            else:
+                upper = min(measured_max, self.config.gripper_max_width + self.config.gripper_command_tolerance)
+                if not 0 <= values["gripper.pos"] <= upper:
+                    raise ValueError("gripper.pos must lie within the configured/measured width limits (meters)")
+                values["gripper.pos"] = min(values["gripper.pos"], self.config.gripper_max_width, measured_max)
         return values
 
     def send_action(self, action: RobotAction) -> RobotAction:

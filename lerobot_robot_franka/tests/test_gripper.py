@@ -252,6 +252,34 @@ def test_failed_streaming_grasp_propagates_and_is_not_retried(fake_gripper):
     assert len([event for event in events(root) if event["operation"] == "grasp"]) == 1
 
 
+def test_ignore_stream_failures_keeps_worker_alive_after_blocked_grasp_or_move(fake_gripper):
+    create, root = fake_gripper
+    worker = create("grasp_false", command_mode="grasp", ignore_stream_failures=True)
+    worker.connect()
+    worker.send_target(0.0)
+    wait_for(lambda: any(event["operation"] == "grasp" for event in events(root)))
+    time.sleep(0.08)
+    assert worker.is_connected
+    assert worker.get_state()["width"] == 0.08
+    # Subsequent target still executes cleanly after a failed grasp.
+    worker.send_target(0.04)
+    wait_for(lambda: sum(event["operation"] == "grasp" for event in events(root)) == 2)
+    assert worker.is_connected
+    # Explicit blocking grasp() still reports failures even when streaming ignores them.
+    with pytest.raises(RuntimeError, match="grasp returned False"):
+        worker.grasp(0.0, 20.0)
+    worker.disconnect()
+
+    worker2 = create("move_error", command_mode="move", ignore_stream_failures=True)
+    worker2.connect()
+    worker2.send_target(0.02)
+    wait_for(lambda: any(event["operation"] == "move" for event in events(root)))
+    time.sleep(0.08)
+    assert worker2.is_connected
+    assert worker2.get_state()["width"] == 0.08
+    worker2.disconnect()
+
+
 @pytest.mark.parametrize(
     "mode,match", [("move_false", "returned False"), ("move_error", "fake move exception")]
 )

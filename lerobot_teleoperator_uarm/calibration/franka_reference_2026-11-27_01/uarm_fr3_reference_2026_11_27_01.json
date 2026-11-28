@@ -2,49 +2,49 @@
   "joint_1.pos": {
     "id": 0,
     "drive_mode": 0,
-    "homing_offset": 1200,
+    "homing_offset": 1238,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_2.pos": {
     "id": 1,
     "drive_mode": 0,
-    "homing_offset": 927,
+    "homing_offset": 930,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_3.pos": {
     "id": 2,
     "drive_mode": 0,
-    "homing_offset": 1701,
+    "homing_offset": 1716,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_4.pos": {
     "id": 3,
     "drive_mode": 0,
-    "homing_offset": 1824,
+    "homing_offset": 1831,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_5.pos": {
     "id": 4,
     "drive_mode": 0,
-    "homing_offset": 1634,
+    "homing_offset": 1640,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_6.pos": {
     "id": 5,
     "drive_mode": 0,
-    "homing_offset": 1695,
+    "homing_offset": 1694,
     "range_min": 500,
     "range_max": 2500
   },
   "joint_7.pos": {
     "id": 6,
     "drive_mode": 0,
-    "homing_offset": 1015,
+    "homing_offset": 846,
     "range_min": 500,
     "range_max": 2500
   }

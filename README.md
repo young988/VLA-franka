@@ -20,9 +20,10 @@
 - [x] **LeRobot 框架适配补丁**：沉淀 `patches/lerobot-0.7.1-franka-teleop.patch`，打通标准 `lerobot-teleoperate` / `lerobot-record` 的自动 processor 钩子、按键冲突修复与可选策略懒加载。
 - [x] **视觉与仿真环境准备**：完成双目 RealSense D435i（`front` + `wrist`）采集烟雾测试（`outputs/realsense_d435i/test_camera.py`）与 FR3 工作台 MuJoCo 场景搭建（`fr3_table_sim/scene_builder.py`）。
 
-### Phase 2：真机遥操数据采集与验证（进行中 / 下一步）
+### Phase 2：真机遥操数据采集与 Agent 实机验证（进行中 / 下一步）
 
-- [ ] **真机标定与稳定遥操作联调**：完成 U-Arm 与 FR3 实机全链路（7 关节 + 夹爪 + 双相机）连续运动验证与标定参数固化。
+- [x] **工作空间视觉标定与 Agent 真机闭环验证**：基于 `fr3_table_sim/` 完成单臂 MuJoCo 仿真闭环（`run_sim_pick_and_place.py`）、前视相机 9 点大跨度 PnP 外参标定（`real_expand_calibration.py` -> `.robot_calibration.json`）、真机全流程抓取放置（`real_pick_and_place.py`）以及带双路相机录像与分阶段作业计时（`red_s` / `chili_s` / `task_s` / `cycle_s` / `elapsed_s`）的评测脚本（`eval_20_trials.py`）。
+- [ ] **U-Arm 遥操连续联调**：完成 U-Arm 与 FR3 实机全链路（7 关节 + 夹爪 + 双相机）连续遥操稳定性测试与标定参数固化。
 - [ ] **基础操作数据集采集**：使用 `lerobot-record` 采集桌面抓取/放置（Pick & Place 等）多任务真机示教数据，并完成 `lerobot-replay` 回放与数据质量检查。
 - [ ] **数据流水线与仿真对齐**：梳理数据集格式、归一化统计及 `fr3_table_sim` 仿真评估环境对齐。
 
@@ -66,7 +67,12 @@ VLA/
 │   ├── tests/                     # 离线单元测试
 │   └── README.md                  # U-Arm 插件详细文档
 ├── fr3_table_sim/
-│   └── scene_builder.py           # FR3 工作台 MuJoCo 场景构建脚本（可选仿真验证）
+│   ├── scene_builder.py             # FR3 工作台 MuJoCo 场景构建脚本
+│   ├── fr3_workbench.xml            # 生成的单臂 FR3 + Franka Hand + D435i MJCF
+│   ├── run_sim_pick_and_place.py    # MuJoCo 仿真抓取放置验证与拼接视频输出
+│   ├── real_expand_calibration.py   # 前视 D435i 9 点 PnP 外参标定（写入 .robot_calibration.json）
+│   ├── real_pick_and_place.py       # 真机单次全流程抓取放置脚本（--only all|red|chili）
+│   └── eval_20_trials.py            # 真机多轮评测脚本（双路 H.264 录像、作业计时与自动回位）
 ├── patches/
 │   └── lerobot-0.7.1-franka-teleop.patch  # LeRobot 0.7.1 框架钩子与修复补丁
 ├── scripts/
@@ -381,6 +387,29 @@ lerobot-replay \
    - 上层直接复用构型无关模块：`rgb_localization`（射线-平面 3D 定位）、`motion_planner`（单臂 `RobotArmPlanner` + `Scene3D` 碰撞规划与 `render_scene_overlay`）、`ibvs`（腕部闭环视觉伺服）与 `workspace-calibration`（按需标定），仅将关节输入/输出与相机投影参数对接单臂 MJCF 或 `FrankaRobot`。
 4. **Agent 自动识别单臂控制（`AGENTS.md` + Workspace Skill）**：
    - 工作区已内置 [AGENTS.md](AGENTS.md) 与专属技能 [.agents/skills/fr3-single-control/SKILL.md](.agents/skills/fr3-single-control/SKILL.md)（Antigravity 按项目优先级自动加载，覆盖双臂 `fr3-duo-control`），确保后续新开 Agent 会话自动调用 `lerobot_robot_franka` 与 `fr3_table_sim`。
+
+### 仿真、标定与真机抓取评测脚本（`fr3_table_sim/`）
+
+```bash
+conda activate lerobot
+
+# 1. 重建单臂工作台 MJCF 并运行 MuJoCo 仿真抓取验证
+python fr3_table_sim/scene_builder.py
+python fr3_table_sim/run_sim_pick_and_place.py
+
+# 2. 标定前视 RealSense (420122071571) 外参并缓存到 fr3_table_sim/.robot_calibration.json
+python fr3_table_sim/real_expand_calibration.py
+
+# 3. 真机单次完整抓取放置（支持 --only all / red / chili）
+python fr3_table_sim/real_pick_and_place.py --only all
+
+# 4. 多轮真机测评（保存双路 1280x720@15 H.264 MP4、快照及分阶段作业耗时到 /media/young/D4782ECD782EAE642/video）
+python fr3_table_sim/eval_20_trials.py --interactive --total 20
+# 或指定单轮编号运行：
+python fr3_table_sim/eval_20_trials.py --trial 1
+```
+
+> 说明：`eval_20_trials.py` 会记录每轮 `red_s`、`chili_s`、`task_s`（有效搬运耗时）、`cycle_s`（含回位周期）与 `elapsed_s`（含相机预热与视频封装总耗时），并在异常或完成后通过 `finally` 块自动恢复并发回 `TRUE_PARK_Q` 停放位。
 
 ---
 

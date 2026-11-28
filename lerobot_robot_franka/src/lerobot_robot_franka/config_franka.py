@@ -67,6 +67,11 @@ class FrankaRobotConfig(RobotConfig):
     gripper_grasp_force: float = 40.0
     gripper_epsilon_inner: float = 0.005
     gripper_epsilon_outer: float = 0.08
+    # When True, non-transport failures on streaming move/grasp (e.g. finger blocked)
+    # log a warning and refresh measured state instead of terminating the worker and arm FCI.
+    gripper_ignore_stream_failures: bool = False
+    # Clamp finite policy gripper.pos predictions to [0.0, gripper_max_width] instead of raising ValueError.
+    clamp_gripper_width: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -97,6 +102,8 @@ class FrankaRobotConfig(RobotConfig):
             value = getattr(self, name)
             if isinstance(value, bool) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and nonnegative")
+        if not isinstance(self.gripper_ignore_stream_failures, bool):
+            raise ValueError("gripper_ignore_stream_failures must be a boolean")
         if self.max_relative_target is not None:
             positive_finite("max_relative_target", self.max_relative_target)
         for name in ("joint_lower_limits", "joint_upper_limits", "maximum_joint_velocities"):

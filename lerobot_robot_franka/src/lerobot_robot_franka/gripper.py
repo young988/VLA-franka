@@ -9,6 +9,7 @@ sample remains available, with ``stale=True`` and its original monotonic
 timestamp. It is deliberately never replaced with a commanded position.
 """
 
+import logging
 import math
 import multiprocessing as mp
 import threading
@@ -16,6 +17,8 @@ import time
 from contextlib import suppress
 from multiprocessing.connection import Connection
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _MOVE, _HOME, _GRASP, _STREAM_GRASP = 1, 2, 3, 4
 _POLL_INTERVAL = 0.02
@@ -38,6 +41,7 @@ def _gripper_main(
     robot_ip: str,
     speed: float,
     tolerance: float,
+    ignore_stream_failures: bool,
     command: Any,
     state: Any,
     ready: Any,
@@ -69,6 +73,7 @@ def _gripper_main(
                     measured_width = state[0]
                     is_grasped = bool(state[2])
                     state[4] = 1.0
+                is_streaming = operation in (_MOVE, _STREAM_GRASP)
                 if operation == _STREAM_GRASP:
                     # Choose against the measurement after the previous blocking
                     # operation, not the parent's potentially stale sample.
@@ -78,22 +83,33 @@ def _gripper_main(
                         operation = 0
                     else:
                         operation = _GRASP if width < measured_width - tolerance else _MOVE
-                if operation == 0:
-                    result = True
-                    name = "grasp"
-                elif operation == _MOVE:
-                    result = True if abs(width - measured_width) <= tolerance else gripper.move(width, speed)
-                    name = "move"
-                elif operation == _HOME:
-                    result = gripper.homing()
-                    name = "homing"
-                elif operation == _GRASP:
-                    result = gripper.grasp(width, speed, force, epsilon_inner, epsilon_outer)
-                    name = "grasp"
-                else:
-                    raise RuntimeError(f"Unknown gripper operation {operation}")
-                if not result:
-                    raise RuntimeError(f"pylibfranka.Gripper.{name} returned False")
+                try:
+                    if operation == 0:
+                        result = True
+                        name = "grasp"
+                    elif operation == _MOVE:
+                        result = (
+                            True if abs(width - measured_width) <= tolerance else gripper.move(width, speed)
+                        )
+                        name = "move"
+                    elif operation == _HOME:
+                        result = gripper.homing()
+                        name = "homing"
+                    elif operation == _GRASP:
+                        result = gripper.grasp(width, speed, force, epsilon_inner, epsilon_outer)
+                        name = "grasp"
+                    else:
+                        raise RuntimeError(f"Unknown gripper operation {operation}")
+                    if not result:
+                        raise RuntimeError(f"pylibfranka.Gripper.{name} returned False")
+                except Exception as exc:
+                    if not (is_streaming and ignore_stream_failures):
+                        raise
+                    logger.warning(
+                        "Ignoring non-fatal streaming gripper failure (target=%.4fm): %s",
+                        width,
+                        exc,
+                    )
                 _publish_state(gripper, state, completed=sequence)
                 last_sequence = sequence
             else:
@@ -157,6 +173,7 @@ class GripperWorker:
         grasp_force: float = 40.0,
         epsilon_inner: float = 0.005,
         epsilon_outer: float = 0.08,
+        ignore_stream_failures: bool = False,
     ) -> None:
         if not isinstance(robot_ip, str) or not robot_ip.strip():
             raise ValueError("robot_ip must be a nonempty string")
@@ -189,6 +206,7 @@ class GripperWorker:
         self.grasp_force = float(grasp_force)
         self.epsilon_inner = float(epsilon_inner)
         self.epsilon_outer = float(epsilon_outer)
+        self.ignore_stream_failures = bool(ignore_stream_failures)
         self._context = mp.get_context("spawn")
         self._lock = threading.RLock()
         self._process: Any = None
@@ -223,6 +241,7 @@ class GripperWorker:
                     self.robot_ip,
                     self.speed,
                     self.command_tolerance,
+                    self.ignore_stream_failures,
                     self._command,
                     self._state,
                     self._ready,

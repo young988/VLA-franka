@@ -11,6 +11,16 @@
 /datasets/
 /outputs/captured_images/
 /outputs/realsense_d435i/20*/
+/outputs/train/
+/fr3_table_sim/calib_eye_in_hand/
+/handeye_calibration/
+/.agents/backups/
+fr3_table_sim/*.png
+fr3_table_sim/eval_results.json
+fr3_table_sim/results.json
+fr3_table_sim/real_*_results.json
+fr3_table_sim/real_perception.json
+fr3_table_sim/.robot_calibration.json
 *.mp4
 *.parquet
 
