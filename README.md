@@ -73,6 +73,9 @@ VLA/
 │   └── setup_env.sh               # 一键克隆、打补丁与 editable 安装脚本
 ├── outputs/
 │   └── realsense_d435i/test_camera.py     # RealSense D435i 相机冒烟测试脚本
+├── .agents/
+│   └── skills/fr3-single-control/SKILL.md # Antigravity 单臂 FR3 专属 Agent Skill
+├── AGENTS.md                      # Agent 工作区全局约定（单臂 FR3 / 禁用 fr3_duo）
 ├── environment.yml                # Conda Python 3.12 基础环境定义
 └── .gitignore
 ```
@@ -376,6 +379,8 @@ lerobot-replay \
    - 使用 [fr3_table_sim/scene_builder.py](fr3_table_sim/scene_builder.py) 基于 MuJoCo Menagerie 的 `franka_fr3/fr3.xml` 与 `franka_emika_panda/hand.xml` 组装单臂 7-DoF（`fr3_joint1..7`）+ Franka Hand（`hand/actuator8`）+ 腕部/全局 D435i 工作台场景，替代双臂 `fr3_duo` MJCF；仿真闭环由单臂 `SimHarness` 驱动。
 3. **复用通用感知与规划闭环**：
    - 上层直接复用构型无关模块：`rgb_localization`（射线-平面 3D 定位）、`motion_planner`（单臂 `RobotArmPlanner` + `Scene3D` 碰撞规划与 `render_scene_overlay`）、`ibvs`（腕部闭环视觉伺服）与 `workspace-calibration`（按需标定），仅将关节输入/输出与相机投影参数对接单臂 MJCF 或 `FrankaRobot`。
+4. **Agent 自动识别单臂控制（`AGENTS.md` + Workspace Skill）**：
+   - 工作区已内置 [AGENTS.md](AGENTS.md) 与专属技能 [.agents/skills/fr3-single-control/SKILL.md](.agents/skills/fr3-single-control/SKILL.md)（Antigravity 按项目优先级自动加载，覆盖双臂 `fr3-duo-control`），确保后续新开 Agent 会话自动调用 `lerobot_robot_franka` 与 `fr3_table_sim`。
 
 ---
 
