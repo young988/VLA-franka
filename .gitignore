@@ -12,7 +12,7 @@
 /outputs/
 /scripts/
 /fr3_table_sim/calib_eye_in_hand/
-/handeye_calibration/
+/handeye_calibration/samples/
 /.agents/backups/
 fr3_table_sim/*.png
 fr3_table_sim/eval_results.json
