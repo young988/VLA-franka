@@ -31,7 +31,7 @@
 - [ ] **模仿学习基线复现**：基于自采数据集训练并验证 ACT / Diffusion Policy 等经典策略，完成真机 `lerobot-rollout` 闭环测试。
 - [ ] **VLA 模型复现与微调**：接入并微调开源 VLA 模型（如 SmolVLA、Pi0 / Pi0.5、GR00T 等），评估多任务泛化与指令遵循能力。
 - [ ] **强化学习（RL）探索**：结合真机/仿真探索离线到在线 RL、HIL-SERL 等人机协同强化学习方法。
-- [ ] **Robotics Agent 框架实验**：测试类似 `agy robotics` 的具身 Agent 路线（VLM 视觉定位 + 运动规划 / 视觉伺服 + 技能编排），并在 `fr3_table_sim` 仿真与 FR3 实机上进行方法对比验证。
+- [ ] **Robotics Agent 框架实验**：测试类似 `agy robotics` 的具身 Agent 路线（复用 VLM 视觉定位 + 无碰撞规划 + 腕部视觉伺服）；由于官方内置控制面向双臂 `fr3_duo`，本仓库改用自研单臂控制插件 `lerobot_robot_franka` 与单臂 MuJoCo 场景（详见 [Robotics Agent 实验与单臂适配](#robotics-agent-实验与单臂适配)）。
 
 ---
 
@@ -43,6 +43,7 @@
 - [Franka 插件使用 (`lerobot_robot_franka`)](#franka-插件使用-lerobot_robot_franka)
 - [U-Arm 遥操插件使用 (`lerobot_teleoperator_uarm`)](#u-arm-遥操插件使用-lerobot_teleoperator_uarm)
 - [RealSense 相机与数据集采集](#realsense-相机与数据集采集)
+- [Robotics Agent 实验与单臂适配](#robotics-agent-实验与单臂适配)
 - [测试与代码规范](#测试与代码规范)
 - [安全与注意事项](#安全与注意事项)
 
@@ -362,6 +363,19 @@ lerobot-replay \
   --dataset.root=/home/young/VLA/dataset/franka/pick_place \
   --dataset.episode=0
 ```
+
+---
+
+## Robotics Agent 实验与单臂适配
+
+在具身 Agent 框架（如 `agy robotics`）测试中，官方内置的 `fr3-duo-control` 针对的是 **双臂 FR3 Duo**（`left`/`right` 双臂 + Robotiq 2F-85 夹爪 + ZED Mini / D405），与本工作区的 **单臂 FR3 + Franka Hand + 双目 RealSense D435i** 硬件形态不同。因此本仓库保留了通用的感知/规划/伺服技能层，并将底层控制替换为自研单臂插件，核心改造如下：
+
+1. **实机执行层替换（`Fr3DuoRobot` → `FrankaRobot`）**：
+   - 不使用官方 `Fr3DuoRobot`，真机控制与状态/图像读取统一走本仓库的 [lerobot_robot_franka](lerobot_robot_franka)（`pylibfranka` 1000 Hz `realtime` 关节伺服 + Franka Hand 夹爪 + RealSense D435i）。
+2. **单臂 MuJoCo 场景重构（`fr3_table_sim/`）**：
+   - 使用 [fr3_table_sim/scene_builder.py](fr3_table_sim/scene_builder.py) 基于 MuJoCo Menagerie 的 `franka_fr3/fr3.xml` 与 `franka_emika_panda/hand.xml` 组装单臂 7-DoF（`fr3_joint1..7`）+ Franka Hand（`hand/actuator8`）+ 腕部/全局 D435i 工作台场景，替代双臂 `fr3_duo` MJCF；仿真闭环由单臂 `SimHarness` 驱动。
+3. **复用通用感知与规划闭环**：
+   - 上层直接复用构型无关模块：`rgb_localization`（射线-平面 3D 定位）、`motion_planner`（单臂 `RobotArmPlanner` + `Scene3D` 碰撞规划与 `render_scene_overlay`）、`ibvs`（腕部闭环视觉伺服）与 `workspace-calibration`（按需标定），仅将关节输入/输出与相机投影参数对接单臂 MJCF 或 `FrankaRobot`。
 
 ---
 
