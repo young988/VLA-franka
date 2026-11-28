@@ -5,7 +5,7 @@
 [![pylibfranka 0.21.3](https://img.shields.io/badge/pylibfranka-0.21.3-orange.svg)](https://github.com/frankarobotics/libfranka)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-用于复现 **VLA（Vision-Language-Action）**、模仿学习与 **机器人强化学习（RL）** 等 Robot Learning 算法的个人实验与工程仓库。  
+用于复现 **VLA（Vision-Language-Action）**、模仿学习、**机器人强化学习（RL）** 以及 **具身 Agent 框架（如 Antigravity Robotics 等 Agent 化控制与编排）** 的个人实验与工程仓库。  
 本仓库以 **Franka Research 3 (FR3)** 机械臂、**U-Arm 主臂遥操作** 与 **Intel RealSense D435i** 双视角视觉平台为基础，基于 **LeRobot 0.7.1** 与官方 **pylibfranka (`>=0.21.3`)** 构建统一的硬件抽象、遥操采集、仿真验证与模型训练/部署流程（**不依赖 ROS**）。
 
 ---
@@ -31,6 +31,11 @@
 - [ ] **模仿学习基线复现**：基于自采数据集训练并验证 ACT / Diffusion Policy 等经典策略，完成真机 `lerobot-rollout` 闭环测试。
 - [ ] **VLA 模型复现与微调**：接入并微调开源 VLA 模型（如 SmolVLA、Pi0 / Pi0.5、GR00T 等），评估多任务泛化与指令遵循能力。
 - [ ] **强化学习（RL）探索**：结合真机/仿真探索离线到在线 RL、HIL-SERL 等人机协同强化学习方法。
+
+### Phase 4：Robotics Agent 框架实验（规划中）
+
+- [ ] **具身 Agent 编排测试**：探索类似 `agy robotics` 的 Agentic Robotics 工作流（VLM 视觉定位 + 运动规划 / 视觉伺服 + 技能编排）。
+- [ ] **Sim-to-Real 闭环验证**：在 `fr3_table_sim` MuJoCo 场景中验证 Agent 自动生成/迭代抓取与操作脚本，并安全迁移至 FR3 实机执行。
 
 ---
 
