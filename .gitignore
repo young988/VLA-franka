@@ -9,9 +9,8 @@
 # Local recorded datasets and generated media outputs
 /dataset/
 /datasets/
-/outputs/captured_images/
-/outputs/realsense_d435i/20*/
-/outputs/train/
+/outputs/
+/scripts/
 /fr3_table_sim/calib_eye_in_hand/
 /handeye_calibration/
 /.agents/backups/
