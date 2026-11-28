@@ -1,19 +1,42 @@
-# VLA · Franka FR3 & U-Arm LeRobot Workspace
+# VLA · Robot Learning & Franka Manipulation Workspace
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![LeRobot 0.7.1](https://img.shields.io/badge/lerobot-0.7.1-yellow.svg)](https://github.com/huggingface/lerobot)
 [![pylibfranka 0.21.3](https://img.shields.io/badge/pylibfranka-0.21.3-orange.svg)](https://github.com/frankarobotics/libfranka)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-面向 **Franka Research 3 (FR3)** 与 **U-Arm 主臂遥操作** 的 LeRobot 硬件集成与 VLA 数据采集开发工作区。  
-项目基于 **LeRobot 0.7.1** 与官方 **pylibfranka (`>=0.21.3`)** 构建，直接实现 LeRobot 标准 `Robot` 与 `Teleoperator` 插件接口，**不依赖 ROS**，可无缝接入 `lerobot-calibrate`、`lerobot-teleoperate`、`lerobot-record`、`lerobot-replay` 与 `lerobot-rollout`。
+用于复现 **VLA（Vision-Language-Action）**、模仿学习与 **机器人强化学习（RL）** 等 Robot Learning 算法的个人实验与工程仓库。  
+本仓库以 **Franka Research 3 (FR3)** 机械臂、**U-Arm 主臂遥操作** 与 **Intel RealSense D435i** 双视角视觉平台为基础，基于 **LeRobot 0.7.1** 与官方 **pylibfranka (`>=0.21.3`)** 构建统一的硬件抽象、遥操采集、仿真验证与模型训练/部署流程（**不依赖 ROS**）。
+
+---
+
+## 开发进度与路线图 (Roadmap & To-Do List)
+
+### Phase 1：底层环境配置与 LeRobot 硬件插件集成（已完成）
+
+- [x] **Franka 环境搭建**：完成 `libfranka` / `pylibfranka >= 0.21.3` 环境配置，打通 1 kHz 实时关节位置伺服（`realtime`）与低频异步控制（`async`）。
+- [x] **Franka Robot 插件 (`lerobot_robot_franka`)**：实现标准 LeRobot `Robot` 接口（`--robot.type=franka`），支持 7-DoF 关节控制、Franka Hand 力控抓取/宽度控制、`read_only` 只读检查、`mock` 仿真与 `keyboard_ee` 末端微分 IK 遥操。
+- [x] **U-Arm Teleoperator 插件 (`lerobot_teleoperator_uarm`)**：实现标准 LeRobot `Teleoperator` 接口（`--teleop.type=uarm`），支持中菱串口 / Feetech / Mock 读取、Median-3 + EMA 滤波、编码器诊断（`lerobot-uarm-check`）及安全姿态对齐（`lerobot-uarm-init`）。
+- [x] **LeRobot 框架适配补丁**：沉淀 `patches/lerobot-0.7.1-franka-teleop.patch`，打通标准 `lerobot-teleoperate` / `lerobot-record` 的自动 processor 钩子、按键冲突修复与可选策略懒加载。
+- [x] **视觉与仿真环境准备**：完成双目 RealSense D435i（`front` + `wrist`）采集烟雾测试（`outputs/realsense_d435i/test_camera.py`）与 FR3 工作台 MuJoCo 场景搭建（`fr3_table_sim/scene_builder.py`）。
+
+### Phase 2：真机遥操数据采集与验证（进行中 / 下一步）
+
+- [ ] **真机标定与稳定遥操作联调**：完成 U-Arm 与 FR3 实机全链路（7 关节 + 夹爪 + 双相机）连续运动验证与标定参数固化。
+- [ ] **基础操作数据集采集**：使用 `lerobot-record` 采集桌面抓取/放置（Pick & Place 等）多任务真机示教数据，并完成 `lerobot-replay` 回放与数据质量检查。
+- [ ] **数据流水线与仿真对齐**：梳理数据集格式、归一化统计及 `fr3_table_sim` 仿真评估环境对齐。
+
+### Phase 3：VLA / IL / RL 算法复现与部署（规划中）
+
+- [ ] **模仿学习基线复现**：基于自采数据集训练并验证 ACT / Diffusion Policy 等经典策略，完成真机 `lerobot-rollout` 闭环测试。
+- [ ] **VLA 模型复现与微调**：接入并微调开源 VLA 模型（如 SmolVLA、Pi0 / Pi0.5、GR00T 等），评估多任务泛化与指令遵循能力。
+- [ ] **强化学习（RL）探索**：结合真机/仿真探索离线到在线 RL、HIL-SERL 等人机协同强化学习方法。
 
 ---
 
 ## 目录
 
 - [仓库结构](#仓库结构)
-- [核心特性](#核心特性)
 - [系统与 Franka 环境配置](#系统与-franka-环境配置)
 - [Python 环境与插件安装](#python-环境与插件安装)
 - [Franka 插件使用 (`lerobot_robot_franka`)](#franka-插件使用-lerobot_robot_franka)
@@ -40,37 +63,19 @@ VLA/
 │   ├── calibration/               # 标定参考姿态记录
 │   ├── tests/                     # 离线单元测试
 │   └── README.md                  # U-Arm 插件详细文档
+├── fr3_table_sim/
+│   └── scene_builder.py           # FR3 工作台 MuJoCo 场景构建脚本（可选仿真验证）
 ├── patches/
 │   └── lerobot-0.7.1-franka-teleop.patch  # LeRobot 0.7.1 框架钩子与修复补丁
 ├── scripts/
 │   └── setup_env.sh               # 一键克隆、打补丁与 editable 安装脚本
 ├── outputs/
 │   └── realsense_d435i/test_camera.py     # RealSense D435i 相机冒烟测试脚本
-├── fr3_table_sim/
-│   └── scene_builder.py           # FR3 工作台 MuJoCo 场景构建脚本（可选仿真验证）
 ├── environment.yml                # Conda Python 3.12 基础环境定义
 └── .gitignore
 ```
 
 > 说明：上游仓库 `lerobot/`（`huggingface/lerobot` @ `b07adcc5e`）与 `libfranka/`（`frankarobotics/libfranka` @ `0.21.3`）由 `.gitignore` 忽略，不直接嵌套进主仓库历史；通过 `scripts/setup_env.sh` 与 `patches/` 即可完整复现一致的源码和补丁状态。
-
----
-
-## 核心特性
-
-- **Franka FR3 插件 (`lerobot_robot_franka`)**
-  - 注册名 `franka`，支持标准 7-DoF 绝对关节位置控制（`joint_1.pos` ~ `joint_7.pos`，单位 `rad`）及 Franka Hand 夹爪（`gripper.pos`，总开口宽度，单位 `m`）。
-  - 子进程隔离 SDK 连接，提供 `realtime`（1 kHz 关节位置伺服循环）与 `async`（`AsyncPositionControlHandler`）两种控制模式，以及 `read_only=True` 只读检查和 `mock=True` 离线仿真。
-  - 夹爪独立进程防阻塞，默认 `gripper_mode="grasp"`（闭合时 40 N 力控抓取，打开时位置移动），支持 `gripper_mode="move"` 纯宽度控制。
-  - 自动注入 `FrankaKeyboardEEToJoints` processor，支持官方 `keyboard_ee` 键盘末端遥操作与 `lerobot-record` 直接保存七关节绝对目标。
-- **U-Arm 遥操插件 (`lerobot_teleoperator_uarm`)**
-  - 注册名 `uarm`，支持**中菱 ASCII 串口**（`zhonglin`，默认 ID `0..6` + 夹爪 `7`）、**Feetech STS3215**（`feetech`，默认 ID `1..7` + 夹爪 `8`）及 `mock` 软件编码器。
-  - 内置后台全量轮询线程、丢帧/超时保护、单圈回绕与跳变检查、Median-3 + EMA 低通滤波及输出死区控制。
-  - 提供独立 CLI 工具：`lerobot-uarm-check`（原始编码器诊断）与 `lerobot-uarm-init`（遥操前慢速安全对齐 FR3 到主臂姿态）。
-- **LeRobot 0.7.1 扩展补丁 (`patches/lerobot-0.7.1-franka-teleop.patch`)**
-  - 为 `Robot` 基类增加 `make_teleop_action_processor` 与 `prepare_teleoperation` 钩子，使标准 `lerobot-teleoperate` / `lerobot-record` 能透明适配异构遥操设备。
-  - 修复 `KeyboardEndEffectorTeleop` 对向按键状态覆盖问题，并在 `lerobot-record` 中对 `keyboard_ee` 禁用方向键换段冲突（改用 `n`/`r`/`q`）。
-  - 将 `g05` 与 `wall_oss_05` 策略的可选模型依赖改为延迟加载，避免纯硬件采集时提前报错。
 
 ---
 
