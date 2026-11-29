@@ -21,6 +21,7 @@ fr3_table_sim/real_*_results.json
 fr3_table_sim/real_perception.json
 fr3_table_sim/.robot_calibration.json
 *.mp4
+!docs/media/**/*.mp4
 *.parquet
 
 # Runtime mock calibration directories
