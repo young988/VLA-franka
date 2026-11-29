@@ -25,7 +25,10 @@
 
 ### 实验视频
 
-- **Robotics 插件实机效果视频**：[trial_01_front.mp4](docs/media/day2/trial_01_front.mp4)
+- **Robotics 插件实机效果（8x 预览，[完整视频](docs/media/day2/trial_01_front.mp4)）**：
+
+  ![Robotics 插件实机效果](docs/media/day2/trial_01_front.gif)
+
 - **腕部相机安装支架设计示意图**：
 
 | 支架设计示意图 1 | 支架设计示意图 2 |
@@ -45,7 +48,12 @@
 
 ### 实验视频
 
-- **ACT 定点抓取测试（01，前视 + 腕部双视角，20 episodes）**：[act_fixed_grasp_01.mp4](docs/media/day3/act_fixed_grasp_01.mp4)
-- **ACT 位置泛化测试（02，前视 + 腕部双视角，10 episodes）**：[act_pos_generalization_02.mp4](docs/media/day3/act_pos_generalization_02.mp4)
+- **ACT 定点抓取测试（01，前视 + 腕部双视角，3x 预览，[完整 20 episodes 视频](docs/media/day3/act_fixed_grasp_01.mp4)）**：
+
+  ![ACT 定点抓取测试](docs/media/day3/act_fixed_grasp_01.gif)
+
+- **ACT 位置泛化测试（02，前视 + 腕部双视角，3x 预览，[完整 10 episodes 视频](docs/media/day3/act_pos_generalization_02.mp4)）**：
+
+  ![ACT 位置泛化测试](docs/media/day3/act_pos_generalization_02.gif)
 
 
