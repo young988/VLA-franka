@@ -58,10 +58,10 @@ class FrankaRobotConfig(RobotConfig):
     joint_impedance: list[float] | None = None
     collision_torque_thresholds: list[float] | None = None
     collision_force_thresholds: list[float] | None = None
-    gripper_speed: float = 0.05
+    gripper_speed: float = 0.08
     gripper_max_width: float = 0.08
     gripper_command_tolerance: float = 0.001
-    gripper_timeout: float = 5.0
+    gripper_timeout: float = 20.0
     # Closing uses force-limited grasp; opening uses move. Use "move" for pure width positioning.
     gripper_mode: str = "grasp"
     gripper_grasp_force: float = 40.0
@@ -69,9 +69,14 @@ class FrankaRobotConfig(RobotConfig):
     gripper_epsilon_outer: float = 0.08
     # When True, non-transport failures on streaming move/grasp (e.g. finger blocked)
     # log a warning and refresh measured state instead of terminating the worker and arm FCI.
-    gripper_ignore_stream_failures: bool = False
+    gripper_ignore_stream_failures: bool = True
     # Clamp finite policy gripper.pos predictions to [0.0, gripper_max_width] instead of raising ValueError.
-    clamp_gripper_width: bool = False
+    clamp_gripper_width: bool = True
+    # Hysteresis binarization for streaming gripper commands (maps noisy continuous predictions to 0.0 / open).
+    gripper_binarize: bool = True
+    gripper_close_threshold: float = 0.035
+    gripper_open_threshold: float = 0.055
+    gripper_binarize_debounce_steps: int = 1
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -104,6 +109,22 @@ class FrankaRobotConfig(RobotConfig):
                 raise ValueError(f"{name} must be finite and nonnegative")
         if not isinstance(self.gripper_ignore_stream_failures, bool):
             raise ValueError("gripper_ignore_stream_failures must be a boolean")
+        if not isinstance(self.gripper_binarize, bool):
+            raise ValueError("gripper_binarize must be a boolean")
+        for name in ("gripper_close_threshold", "gripper_open_threshold"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if self.gripper_close_threshold > self.gripper_open_threshold:
+            raise ValueError("gripper_close_threshold must be <= gripper_open_threshold")
+        if self.gripper_open_threshold > self.gripper_max_width:
+            raise ValueError("gripper_open_threshold must be <= gripper_max_width")
+        if (
+            isinstance(self.gripper_binarize_debounce_steps, bool)
+            or not isinstance(self.gripper_binarize_debounce_steps, int)
+            or self.gripper_binarize_debounce_steps < 1
+        ):
+            raise ValueError("gripper_binarize_debounce_steps must be an integer >= 1")
         if self.max_relative_target is not None:
             positive_finite("max_relative_target", self.max_relative_target)
         for name in ("joint_lower_limits", "joint_upper_limits", "maximum_joint_velocities"):

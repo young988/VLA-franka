@@ -280,6 +280,29 @@ def test_ignore_stream_failures_keeps_worker_alive_after_blocked_grasp_or_move(f
     worker2.disconnect()
 
 
+def test_ignore_stream_failures_stops_and_retries_same_target_after_cooldown(fake_gripper):
+    create, root = fake_gripper
+    worker = create(
+        "grasp_false",
+        command_mode="grasp",
+        ignore_stream_failures=True,
+        failure_retry_cooldown=0.1,
+    )
+    worker.connect()
+    worker.send_target(0.0)
+    wait_for(lambda: any(event["operation"] == "stop" for event in events(root)))
+    # Immediately repeating the failed target within cooldown does not spam the SDK.
+    worker.send_target(0.0)
+    time.sleep(0.04)
+    assert sum(event["operation"] == "grasp" for event in events(root)) == 1
+    # After cooldown expires, the same target is retried instead of staying latched.
+    time.sleep(0.08)
+    worker.send_target(0.0)
+    wait_for(lambda: sum(event["operation"] == "grasp" for event in events(root)) == 2)
+    assert worker.is_connected
+    worker.disconnect()
+
+
 @pytest.mark.parametrize(
     "mode,match", [("move_false", "returned False"), ("move_error", "fake move exception")]
 )

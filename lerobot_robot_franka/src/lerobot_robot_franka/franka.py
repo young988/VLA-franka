@@ -31,6 +31,7 @@ class _MockGripper:
         self.width = max_width
         self.is_grasped = False
         self.is_connected = False
+        self.moving = False
 
     def connect(self) -> None:
         self.is_connected = True
@@ -41,8 +42,8 @@ class _MockGripper:
             "max_width": self.max_width,
             "is_grasped": self.is_grasped,
             "timestamp": time.monotonic(),
-            "moving": False,
-            "stale": False,
+            "moving": self.moving,
+            "stale": self.moving,
         }
 
     def send_target(self, width: float) -> float:
@@ -113,6 +114,8 @@ class FrankaRobot(Robot):
         super().__init__(config)
         self.config = config
         self._connected = False
+        self._gripper_closed: bool | None = None
+        self._gripper_pending_steps = 0
         self._backend = ArmBackend(config)
         self.cameras = make_cameras_from_configs(config.cameras)
         self._gripper = None
@@ -175,6 +178,8 @@ class FrankaRobot(Robot):
     def connect(self, calibrate: bool = True) -> None:
         if self._connected:
             raise DeviceAlreadyConnectedError()
+        self._gripper_closed = None
+        self._gripper_pending_steps = 0
         try:
             self._backend.connect()
             if self._gripper is not None:
@@ -299,7 +304,37 @@ class FrankaRobot(Robot):
                 if not 0 <= values["gripper.pos"] <= upper:
                     raise ValueError("gripper.pos must lie within the configured/measured width limits (meters)")
                 values["gripper.pos"] = min(values["gripper.pos"], self.config.gripper_max_width, measured_max)
+            if self.config.gripper_binarize:
+                values["gripper.pos"] = self._binarize_gripper_width(
+                    values["gripper.pos"], state, min(self.config.gripper_max_width, measured_max)
+                )
         return values
+
+    def _binarize_gripper_width(self, width: float, state: dict[str, Any], open_width: float) -> float:
+        """Apply hysteresis binarization with moving-lock and consecutive-step debounce."""
+        if self._gripper_closed is None:
+            self._gripper_closed = bool(
+                state.get("is_grasped") or float(state["width"]) < self.config.gripper_close_threshold
+            )
+            self._gripper_pending_steps = 0
+        if state.get("moving"):
+            # Hold the committed binary state while a blocking move/grasp is running so
+            # stale-observation chunk jitter cannot queue an immediate reversal.
+            self._gripper_pending_steps = 0
+            return 0.0 if self._gripper_closed else open_width
+        wants_flip = (
+            width > self.config.gripper_open_threshold
+            if self._gripper_closed
+            else width < self.config.gripper_close_threshold
+        )
+        if wants_flip:
+            self._gripper_pending_steps += 1
+            if self._gripper_pending_steps >= self.config.gripper_binarize_debounce_steps:
+                self._gripper_closed = not self._gripper_closed
+                self._gripper_pending_steps = 0
+        else:
+            self._gripper_pending_steps = 0
+        return 0.0 if self._gripper_closed else open_width
 
     def send_action(self, action: RobotAction) -> RobotAction:
         self._require_writable()

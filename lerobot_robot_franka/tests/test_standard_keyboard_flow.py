@@ -90,6 +90,7 @@ def device_pair(tmp_path, monkeypatch):
             FrankaRobotConfig(
                 mock=True,
                 use_gripper=use_gripper,
+                gripper_binarize_debounce_steps=1,
                 calibration_dir=tmp_path,
                 command_timeout=10.0,
             )

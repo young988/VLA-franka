@@ -242,13 +242,51 @@ def test_invalid_gripper_width_cannot_move_arm(robot_factory, width):
 
 
 def test_gripper_position_is_full_width_in_metres(robot_factory):
-    robot = robot_factory(use_gripper=True)
+    robot = robot_factory(use_gripper=True, gripper_binarize=False)
     robot.connect()
     action = robot.get_observation()
     action["gripper.pos"] = 0.04
     applied = robot.send_action(action)
     assert applied["gripper.pos"] == pytest.approx(0.04)
     assert robot.get_observation()["gripper.pos"] == pytest.approx(0.04)
+
+
+def test_gripper_binarize_applies_hysteresis_debounce_and_moving_lock_by_default(robot_factory):
+    robot = robot_factory(use_gripper=True)
+    robot.connect()
+    # Starts open (0.08 m); small drops above close_threshold keep it open.
+    for noisy_open in (0.0704, 0.04):
+        applied = robot.send_action(joint_action(**{"gripper.pos": noisy_open}))
+        assert applied["gripper.pos"] == pytest.approx(0.08)
+    # Fewer than debounce_steps (default 5) frames below close_threshold do not flip.
+    for _ in range(4):
+        applied = robot.send_action(joint_action(**{"gripper.pos": 0.03}))
+        assert applied["gripper.pos"] == pytest.approx(0.08)
+    # A rebound resets the debounce counter.
+    applied = robot.send_action(joint_action(**{"gripper.pos": 0.05}))
+    assert applied["gripper.pos"] == pytest.approx(0.08)
+    # 5 consecutive frames below close_threshold commit closed (0.0 m).
+    for _ in range(4):
+        applied = robot.send_action(joint_action(**{"gripper.pos": 0.03}))
+        assert applied["gripper.pos"] == pytest.approx(0.08)
+    applied = robot.send_action(joint_action(**{"gripper.pos": 0.03}))
+    assert applied["gripper.pos"] == pytest.approx(0.0)
+    # While moving is True, sustained open spikes cannot queue an immediate reversal.
+    robot._gripper.moving = True
+    for _ in range(8):
+        applied = robot.send_action(joint_action(**{"gripper.pos": 0.073}))
+        assert applied["gripper.pos"] == pytest.approx(0.0)
+    robot._gripper.moving = False
+    # Mid-band jitter below open_threshold keeps it closed.
+    for _ in range(6):
+        applied = robot.send_action(joint_action(**{"gripper.pos": 0.045}))
+        assert applied["gripper.pos"] == pytest.approx(0.0)
+    # 5 consecutive frames above open_threshold open back to 0.08 m.
+    for _ in range(4):
+        applied = robot.send_action(joint_action(**{"gripper.pos": 0.06}))
+        assert applied["gripper.pos"] == pytest.approx(0.0)
+    applied = robot.send_action(joint_action(**{"gripper.pos": 0.06}))
+    assert applied["gripper.pos"] == pytest.approx(0.08)
 
 
 def test_read_only_refuses_joint_and_gripper_commands(robot_factory):
@@ -488,7 +526,7 @@ def test_gripper_tolerance_does_not_allow_arbitrary_oversize_commands(robot_fact
 
 @pytest.mark.parametrize("mode,expected_grasp", [("grasp", True), ("move", False)])
 def test_streaming_gripper_mode_closes_holds_and_opens(robot_factory, mode, expected_grasp):
-    robot = robot_factory(use_gripper=True, gripper_mode=mode)
+    robot = robot_factory(use_gripper=True, gripper_mode=mode, gripper_binarize_debounce_steps=1)
     robot.connect()
     close_action = joint_action(**{"gripper.pos": 0.02})
     robot.send_action(close_action)
@@ -506,6 +544,14 @@ def test_streaming_gripper_mode_closes_holds_and_opens(robot_factory, mode, expe
         {"gripper_grasp_force": 71},
         {"gripper_grasp_force": float("nan")},
         {"gripper_epsilon_outer": -0.1},
+        {"gripper_binarize": "yes"},
+        {"gripper_close_threshold": -0.01},
+        {"gripper_close_threshold": 0.06, "gripper_open_threshold": 0.04},
+        {"gripper_open_threshold": 0.09},
+        {"gripper_binarize_debounce_steps": 0},
+        {"gripper_binarize_debounce_steps": -2},
+        {"gripper_binarize_debounce_steps": True},
+        {"gripper_binarize_debounce_steps": 1.5},
     ],
 )
 def test_streaming_grasp_configuration_is_validated(overrides):

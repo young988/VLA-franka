@@ -24,7 +24,13 @@ _MOVE, _HOME, _GRASP, _STREAM_GRASP = 1, 2, 3, 4
 _POLL_INTERVAL = 0.02
 
 
-def _publish_state(gripper: Any, state: Any, *, completed: float | None = None) -> None:
+def _publish_state(
+    gripper: Any,
+    state: Any,
+    *,
+    completed: float | None = None,
+    failed_sequence: float | None = None,
+) -> None:
     measured = gripper.read_once()
     with state.get_lock():
         state[0] = float(measured.width)
@@ -35,6 +41,8 @@ def _publish_state(gripper: Any, state: Any, *, completed: float | None = None) 
         if completed is not None:
             state[5] = completed
         state[6] = 1.0  # Connected and initial measured state is available.
+        if failed_sequence is not None:
+            state[7] = failed_sequence
 
 
 def _gripper_main(
@@ -83,6 +91,7 @@ def _gripper_main(
                         operation = 0
                     else:
                         operation = _GRASP if width < measured_width - tolerance else _MOVE
+                failed = False
                 try:
                     if operation == 0:
                         result = True
@@ -105,12 +114,20 @@ def _gripper_main(
                 except Exception as exc:
                     if not (is_streaming and ignore_stream_failures):
                         raise
+                    failed = True
                     logger.warning(
                         "Ignoring non-fatal streaming gripper failure (target=%.4fm): %s",
                         width,
                         exc,
                     )
-                _publish_state(gripper, state, completed=sequence)
+                    with suppress(Exception):
+                        gripper.stop()
+                _publish_state(
+                    gripper,
+                    state,
+                    completed=sequence,
+                    failed_sequence=sequence if failed else None,
+                )
                 last_sequence = sequence
             else:
                 _publish_state(gripper, state)
@@ -174,6 +191,7 @@ class GripperWorker:
         epsilon_inner: float = 0.005,
         epsilon_outer: float = 0.08,
         ignore_stream_failures: bool = False,
+        failure_retry_cooldown: float = 1.0,
     ) -> None:
         if not isinstance(robot_ip, str) or not robot_ip.strip():
             raise ValueError("robot_ip must be a nonempty string")
@@ -206,7 +224,10 @@ class GripperWorker:
         self.grasp_force = float(grasp_force)
         self.epsilon_inner = float(epsilon_inner)
         self.epsilon_outer = float(epsilon_outer)
+        if isinstance(failure_retry_cooldown, bool) or not math.isfinite(failure_retry_cooldown) or failure_retry_cooldown < 0:
+            raise ValueError("failure_retry_cooldown must be finite and nonnegative")
         self.ignore_stream_failures = bool(ignore_stream_failures)
+        self.failure_retry_cooldown = float(failure_retry_cooldown)
         self._context = mp.get_context("spawn")
         self._lock = threading.RLock()
         self._process: Any = None
@@ -214,6 +235,9 @@ class GripperWorker:
         self._error: str | None = None
         self._sequence = 0
         self._last_target: float | None = None
+        self._last_failed_sequence = 0.0
+        self._failed_target: float | None = None
+        self._failed_at = 0.0
 
     @property
     def is_connected(self) -> bool:
@@ -227,9 +251,12 @@ class GripperWorker:
             self._error = None
             self._sequence = 0
             self._last_target = None
+            self._last_failed_sequence = 0.0
+            self._failed_target = None
+            self._failed_at = 0.0
             self._command = self._context.Array("d", [0.0] * 6)
-            # width, max_width, grasped, sample_time, moving, completed, connected
-            self._state = self._context.Array("d", [0.0] * 7)
+            # width, max_width, grasped, sample_time, moving, completed, connected, failed_sequence
+            self._state = self._context.Array("d", [0.0] * 8)
             self._ready = self._context.Event()
             self._wake = self._context.Event()
             self._stop = self._context.Event()
@@ -287,7 +314,7 @@ class GripperWorker:
         with self._lock:
             self._check_health()
             with self._state.get_lock():
-                width, max_width, grasped, timestamp, moving, _, _ = self._state[:]
+                width, max_width, grasped, timestamp, moving, _, _, _ = self._state[:]
             age = max(0.0, time.monotonic() - timestamp)
             return {
                 "width": width,
@@ -330,8 +357,24 @@ class GripperWorker:
         with self._lock:
             self._check_health()
             accepted = self._clip_width(width)
+            with self._state.get_lock():
+                failed_seq = float(self._state[7])
+                moving = bool(self._state[4])
+            if failed_seq > self._last_failed_sequence:
+                self._last_failed_sequence = failed_seq
+                self._failed_at = time.monotonic()
+                self._failed_target = self._last_target
+                if not moving:
+                    self._last_target = None
+            if (
+                self._failed_target is not None
+                and abs(accepted - self._failed_target) <= self.command_tolerance
+                and (time.monotonic() - self._failed_at) < self.failure_retry_cooldown
+            ):
+                return accepted
             if self._last_target is not None and abs(accepted - self._last_target) <= self.command_tolerance:
                 return self._last_target
+            self._failed_target = None
             self._last_target = accepted
             if self.command_mode == "grasp":
                 self._submit(
@@ -421,3 +464,6 @@ class GripperWorker:
                 self._errors = None
                 self._process = None
                 self._last_target = None
+                self._last_failed_sequence = 0.0
+                self._failed_target = None
+                self._failed_at = 0.0

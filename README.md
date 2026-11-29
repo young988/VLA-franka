@@ -246,6 +246,168 @@ lerobot-replay \
 
 ---
 
+## 常用调试指令速查
+
+使用前先激活环境：
+
+```bash
+conda activate lerobot
+```
+### 1. 初始化对齐（`init`）
+
+每次启动遥操作或数据录制前，保持 U-Arm 静止，先将 FR3 慢速对齐到 U-Arm 映射姿态：
+
+```bash
+# 数采前对齐
+lerobot-uarm-init --config_path=lerobot_teleoperator_uarm/examples/franka_real_record.json
+```
+
+### 2. 遥操作（`teleoperate`）
+
+```bash
+lerobot-teleoperate \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real.json
+```
+
+### 3. 数据集录制（`record`）
+
+```bash
+lerobot-record \
+  --config_path=lerobot_teleoperator_uarm/examples/franka_real_record.json
+```
+
+### 4. 模型训练（`train`）
+
+- **SmolVLA 全量微调**（详见 [scripts/train_smolvla_red_cube.sh](scripts/train_smolvla_red_cube.sh)）：
+
+```bash
+lerobot-train \
+  --dataset.repo_id=local/franka_red_cube \
+  --dataset.root=/home/young/VLA/dataset/franka/pick_place/red_cube \
+  --policy.path=lerobot/smolvla_base \
+  --policy.empty_cameras=1 \
+  --policy.use_amp=true \
+  --policy.push_to_hub=false \
+  --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' \
+  --output_dir=/home/young/VLA/outputs/train/smolvla_red_cube \
+  --job_name=smolvla_red_cube \
+  --batch_size=8 \
+  --num_workers=4 \
+  --steps=5000 \
+  --log_freq=50 \
+  --save_checkpoint=true \
+  --save_freq=1000
+```
+
+- **SmolVLA LoRA 微调**（详见 [scripts/train_smolvla_red_cube_lora.sh](scripts/train_smolvla_red_cube_lora.sh)）：
+
+```bash
+lerobot-train \
+  --dataset.repo_id=local/franka_red_cube \
+  --dataset.root=/home/young/VLA/dataset/franka/pick_place/red_cube \
+  --policy.path=lerobot/smolvla_base \
+  --policy.empty_cameras=1 \
+  --policy.use_amp=true \
+  --policy.use_peft=true \
+  --policy.push_to_hub=false \
+  --peft.method_type=LORA \
+  --peft.r=16 \
+  --peft.lora_alpha=32 \
+  --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' \
+  --output_dir=/home/young/VLA/outputs/train/smolvla_red_cube_lora \
+  --job_name=smolvla_red_cube_lora \
+  --batch_size=8 \
+  --num_workers=4 \
+  --steps=5000 \
+  --log_freq=50 \
+  --save_checkpoint=true \
+  --save_freq=1000
+```
+
+- **ACT 训练**：
+
+```bash
+lerobot-train \
+  --dataset.repo_id=local/franka_red_cube \
+  --dataset.root=/home/young/VLA/dataset/franka/pick_place/red_cube \
+  --policy.type=act \
+  --policy.push_to_hub=false \
+  --output_dir=/home/young/VLA/outputs/train/act_red_cube_dual \
+  --job_name=act_red_cube_dual
+```
+
+### 5. 模型推理部署（`rollout`）
+
+- **SmolVLA（全量微调 / LoRA）真机部署**：
+
+```bash
+lerobot-rollout \
+  --strategy.type=episodic \
+  --policy.path=/home/young/VLA/outputs/train/pick_place_box_smolvla_lora/checkpoints/005000/pretrained_model \
+  --inference.type=rtc \
+  --inference.rtc.execution_horizon=10 \
+  --inference.rtc.max_guidance_weight=10.0 \
+  --robot.type=franka \
+  --robot.id=fr3 \
+  --robot.robot_ip=172.16.0.2 \
+  --robot.control_mode=realtime \
+  --robot.connection_timeout=15.0 \
+  --robot.command_timeout=30.0 \
+  --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
+  --robot.use_gripper=true \
+  --robot.gripper_speed=0.08 \
+  --robot.gripper_grasp_force=20.0 \
+  --robot.clamp_gripper_width=true \
+  --robot.gripper_ignore_stream_failures=true \
+  --robot.gripper_timeout=10.0 \
+  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
+  --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' \
+  --task="Pick up the box on the another box" \
+  --duration=60 \
+  --dataset.num_episodes=20 \
+  --dataset.reset_time_s=20 \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_box_rtc_01 \
+  --dataset.repo_id=local/rollout_pick_place_box_rtc \
+  --dataset.push_to_hub=false \
+  --dataset.streaming_encoding=true \
+  --dataset.rgb_encoder.vcodec=h264
+```
+
+> LoRA 模型将 `--policy.path` 替换为 `/home/young/VLA/outputs/train/pick_place_box_smolvla_lora/checkpoints/005000/pretrained_model`；每次重新录制请更换 `--dataset.root` 子目录（目标目录不能已存在）；如不需要录数据，改回 `--strategy.type=base` 并删掉所有 `--dataset.*` 参数。
+
+- **ACT 真机部署**：
+
+```bash
+lerobot-rollout \
+  --strategy.type=episodic \
+  --policy.path=/home/young/VLA/outputs/train/pick_place_box_act/checkpoints/001250/pretrained_model \
+  --robot.type=franka \
+  --robot.id=fr3 \
+  --robot.robot_ip=172.16.0.2 \
+  --robot.control_mode=realtime \
+  --robot.connection_timeout=15.0 \
+  --robot.command_timeout=30.0 \
+  --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
+  --robot.use_gripper=true \
+  --robot.gripper_speed=0.08 \
+  --robot.gripper_grasp_force=20.0 \
+  --robot.clamp_gripper_width=true \
+  --robot.gripper_ignore_stream_failures=true \
+  --robot.gripper_timeout=10.0 \
+  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
+  --task="Pick up the box on the another box" \
+  --duration=60 \
+  --dataset.num_episodes=20 \
+  --dataset.reset_time_s=20 \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_box_act_01 \
+  --dataset.repo_id=local/rollout_pick_place_box_act \
+  --dataset.push_to_hub=false \
+  --dataset.streaming_encoding=true \
+  --dataset.rgb_encoder.vcodec=h264
+```
+
+---
+
 ## Robotics 插件测试
 
 在测试具身 Agent 框架（如 `agy robotics`）时，针对本工作区的硬件平台做了两项 Skill 补充，并搭建了对应的单臂仿真场景：
@@ -256,3 +418,24 @@ lerobot-replay \
    - 依据此前基于 ROS 2 的 `handeye_calibration` 功能包移植并拆分而来，去除 ROS 2 依赖，提供纯 Python 的相机内参标定、PnP-RANSAC、视野保持圆顶采样以及 `eye_in_hand` / `eye_to_hand` 手眼外参标定流水线，导出 `.robot_calibration.json` 供 Robotics 插件使用。
 3. **单臂仿真与实验场景包（[fr3_table_sim/](fr3_table_sim)）**：
    - 配合 Robotics 插件搭建的轻量单臂 FR3 工作台 MuJoCo 场景文件（[scene_builder.py](fr3_table_sim/scene_builder.py) / [fr3_workbench.xml](fr3_table_sim/fr3_workbench.xml)），同时包含配套的仿真抓取验证、外参标定及真机评测脚本。
+
+```
+lerobot-rollout \
+  --strategy.type=base \
+  --policy.path=/home/young/VLA/outputs/train/act_franka_pick_place/checkpoints/020000/pretrained_model \
+  --robot.type=franka \
+  --robot.id=fr3 \
+  --robot.robot_ip=172.16.0.2 \
+  --robot.control_mode=realtime \
+  --robot.connection_timeout=15.0 \
+  --robot.maximum_joint_velocities='[0.5, 0.5, 0.5, 0.5, 0.8, 0.8, 0.8]' \
+  --robot.max_relative_target=0.1 \
+  --robot.use_gripper=true \
+  --robot.gripper_speed=0.08 \
+  --robot.gripper_grasp_force=20.0 \
+  --robot.clamp_gripper_width=true \
+  --robot.gripper_ignore_stream_failures=true \
+  --robot.gripper_timeout=10.0 \
+  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
+  --duration=60
+```
