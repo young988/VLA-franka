@@ -337,50 +337,12 @@ lerobot-train \
 ```
 
 ### 5. 模型推理部署（`rollout`）
-
-- **SmolVLA（全量微调 / LoRA）真机部署**：
-
-```bash
-lerobot-rollout \
-  --strategy.type=episodic \
-  --policy.path=/home/young/VLA/outputs/train/pick_place_box_smolvla_lora/checkpoints/005000/pretrained_model \
-  --inference.type=rtc \
-  --inference.rtc.execution_horizon=10 \
-  --inference.rtc.max_guidance_weight=10.0 \
-  --robot.type=franka \
-  --robot.id=fr3 \
-  --robot.robot_ip=172.16.0.2 \
-  --robot.control_mode=realtime \
-  --robot.connection_timeout=15.0 \
-  --robot.command_timeout=30.0 \
-  --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
-  --robot.use_gripper=true \
-  --robot.gripper_speed=0.08 \
-  --robot.gripper_grasp_force=20.0 \
-  --robot.clamp_gripper_width=true \
-  --robot.gripper_ignore_stream_failures=true \
-  --robot.gripper_timeout=10.0 \
-  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
-  --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' \
-  --task="Pick up the box on the another box" \
-  --duration=60 \
-  --dataset.num_episodes=20 \
-  --dataset.reset_time_s=20 \
-  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_box_rtc_01 \
-  --dataset.repo_id=local/rollout_pick_place_box_rtc \
-  --dataset.push_to_hub=false \
-  --dataset.streaming_encoding=true \
-  --dataset.rgb_encoder.vcodec=h264
-```
-
-> LoRA 模型将 `--policy.path` 替换为 `/home/young/VLA/outputs/train/pick_place_box_smolvla_lora/checkpoints/005000/pretrained_model`；每次重新录制请更换 `--dataset.root` 子目录（目标目录不能已存在）；如不需要录数据，改回 `--strategy.type=base` 并删掉所有 `--dataset.*` 参数。
-
 - **ACT 真机部署**：
 
 ```bash
 lerobot-rollout \
   --strategy.type=episodic \
-  --policy.path=/home/young/VLA/outputs/train/pick_place_box_act/checkpoints/001250/pretrained_model \
+  --policy.path=/home/young/VLA/outputs/train/act_pick_place_plastic_bottle/checkpoints/050000/pretrained_model \
   --robot.type=franka \
   --robot.id=fr3 \
   --robot.robot_ip=172.16.0.2 \
@@ -399,13 +361,94 @@ lerobot-rollout \
   --duration=60 \
   --dataset.num_episodes=20 \
   --dataset.reset_time_s=20 \
-  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_box_act_01 \
-  --dataset.repo_id=local/rollout_pick_place_box_act \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
+  --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
   --dataset.push_to_hub=false \
   --dataset.streaming_encoding=true \
   --dataset.rgb_encoder.vcodec=h264
 ```
+**Dagger接管**
 
+```
+    lerobot-rollout \
+      --strategy.type=dagger \
+      --strategy.record_autonomous=false \
+      --policy.path=/home/young/VLA/outputs/train/act_pick_place_plastic_bottle/checkpoints/050000/pretrained_model \
+      --robot.type=franka \
+      --robot.id=fr3 \
+      --robot.robot_ip=172.16.0.2 \
+      --robot.control_mode=realtime \
+      --robot.connection_timeout=15.0 \
+      --robot.command_timeout=30.0 \
+      --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
+      --robot.use_gripper=true \
+      --robot.gripper_speed=0.08 \
+      --robot.gripper_grasp_force=20.0 \
+      --robot.clamp_gripper_width=true \
+      --robot.gripper_ignore_stream_failures=true \
+      --robot.gripper_timeout=10.0 \
+      --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30},
+      wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
+      --teleop.type=uarm \
+      --teleop.id=uarm_fr3_reference_2026_11_27_01 \
+      --teleop.port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
+      --teleop.backend=zhonglin \
+      --teleop.calibration_dir=/home/young/VLA/lerobot_teleoperator_uarm/calibration/franka_reference_2026-11-27_01 \
+      --teleop.servo_ids='[0, 1, 2, 3, 4, 5, 6]' \
+      --teleop.joint_signs='[1, 1, 1, -1, 1, 1, 1]' \
+      --teleop.joint_offsets='[-0.027048571035265923, -1.2089327573776245, -0.008645793423056602, -2.87705659866333,
+      -0.06144280359148979, 2.4985125064849854, 0.8869326710700989]' \
+      --teleop.gripper_servo_id=7 \
+      --teleop.gripper_closed_raw=954 \
+      --teleop.gripper_open_raw=1354 \
+      --teleop.gripper_output_closed=0.0 \
+      --teleop.gripper_output_open=0.08 \
+      --teleop.gripper_mode=threshold \
+      --teleop.gripper_close_threshold=0.45 \
+      --teleop.gripper_open_threshold=0.65 \
+      --teleop.gripper_startup_threshold=0.1 \
+      --task="Pick up the plastic bottle and place it in the box." \
+      --duration=0 \
+      --dataset.num_episodes=20 \
+      --dataset.root=/home/young/VLA/dataset/franka/pick_place/plastic_bottle_dagger_r1 \
+      --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
+      --dataset.push_to_hub=false \
+      --dataset.streaming_encoding=true \
+      --dataset.rgb_encoder.vcodec=h264
+```
+
+
+### 6. 机械臂回 Home 位（`lerobot-franka-home`）
+
+
+```bash
+# 默认配置回 Home 位（172.16.0.2，自动张开夹爪到 0.08 m）
+lerobot-franka-home
+```
+
+### 7. 数据集回放
+
+
+```bash
+# 数据集可视化
+lerobot-dataset-viz \
+      --repo-id=local/franka_plastic_bottle \
+      --root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
+      --episode-index=29
+
+# 真机回放
+        lerobot-replay \
+      --robot.type=franka \
+      --robot.id=fr3 \
+      --robot.robot_ip=172.16.0.2 \
+      --robot.control_mode=realtime \
+      --robot.connection_timeout=15.0 \
+      --robot.use_gripper=true \
+      --robot.gripper_speed=0.08 \
+      --dataset.repo_id=local/rollout_plastic_bottle \
+      --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
+      --dataset.episode=0
+```
 ---
 
 ## Robotics 插件测试
@@ -418,24 +461,3 @@ lerobot-rollout \
    - 依据此前基于 ROS 2 的 `handeye_calibration` 功能包移植并拆分而来，去除 ROS 2 依赖，提供纯 Python 的相机内参标定、PnP-RANSAC、视野保持圆顶采样以及 `eye_in_hand` / `eye_to_hand` 手眼外参标定流水线，导出 `.robot_calibration.json` 供 Robotics 插件使用。
 3. **单臂仿真与实验场景包（[fr3_table_sim/](fr3_table_sim)）**：
    - 配合 Robotics 插件搭建的轻量单臂 FR3 工作台 MuJoCo 场景文件（[scene_builder.py](fr3_table_sim/scene_builder.py) / [fr3_workbench.xml](fr3_table_sim/fr3_workbench.xml)），同时包含配套的仿真抓取验证、外参标定及真机评测脚本。
-
-```
-lerobot-rollout \
-  --strategy.type=base \
-  --policy.path=/home/young/VLA/outputs/train/act_franka_pick_place/checkpoints/020000/pretrained_model \
-  --robot.type=franka \
-  --robot.id=fr3 \
-  --robot.robot_ip=172.16.0.2 \
-  --robot.control_mode=realtime \
-  --robot.connection_timeout=15.0 \
-  --robot.maximum_joint_velocities='[0.5, 0.5, 0.5, 0.5, 0.8, 0.8, 0.8]' \
-  --robot.max_relative_target=0.1 \
-  --robot.use_gripper=true \
-  --robot.gripper_speed=0.08 \
-  --robot.gripper_grasp_force=20.0 \
-  --robot.clamp_gripper_width=true \
-  --robot.gripper_ignore_stream_failures=true \
-  --robot.gripper_timeout=10.0 \
-  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
-  --duration=60
-```

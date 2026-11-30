@@ -19,6 +19,16 @@ MOCK_JOINT_LOWER = (-2.9007, -1.8361, -2.9007, -3.0770, -2.8763, 0.4398, -3.0508
 MOCK_JOINT_UPPER = (2.9007, 1.8361, 2.9007, -0.1169, 2.8763, 4.6216, 3.0508)
 # Used ONLY by the software mock; connecting to hardware never homes the arm.
 MOCK_INITIAL_Q = (-0.0059, -1.4723, 0.0059, -2.95, -0.0028, 1.6555, 0.8048)
+# Default workbench home joint configuration [rad] matching the FR3/U-Arm neutral pose.
+FR3_DEFAULT_HOME_Q = (
+    -0.027048571035265923,
+    -1.2089327573776245,
+    -0.008645793423056602,
+    -2.87705659866333,
+    -0.06144280359148979,
+    2.4985125064849854,
+    0.8869326710700989,
+)
 
 
 def positive_finite(name: str, value: float) -> None:

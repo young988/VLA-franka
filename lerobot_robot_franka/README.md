@@ -76,6 +76,17 @@ lerobot-franka-check --robot-ip 172.16.0.2 --hold-current --seconds 2
 
 FR3 native async control 需要兼容的机器人系统版本（libfranka 0.21 系列要求 FR3 System >= 5.9.0；仍需核对实际机器人版本）。`realtime=True` 默认保留 SDK 的实时调度要求。
 
+## 回 Home 位（`lerobot-franka-home`）
+
+使用 `lerobot-franka-home` 以默认 `realtime` 模式与余弦平滑插值将 FR3 慢速移回默认工作台 Home 关节角（并可选将夹爪打开至 `0.08 m`）：
+
+```bash
+conda activate lerobot
+lerobot-franka-home --mock
+lerobot-franka-home --robot-ip 172.16.0.2 --max-velocity 0.2
+lerobot-franka-home --joints '[0.0, -0.7854, 0.0, -2.3562, 0.0, 1.5708, 0.7854]' --keep-gripper
+```
+
 ## 官方键盘末端遥操作
 
 使用 LeRobot 自带的 `KeyboardEndEffectorTeleop`（`keyboard_ee`）和 **`lerobot-teleoperate`**。不再使用自定义 `lerobot-franka-keyboard` 入口；旧文件仅作为历史调试代码保留。

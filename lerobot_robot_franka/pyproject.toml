@@ -15,6 +15,7 @@ test = ["pytest>=8", "ruff>=0.9"]
 
 [project.scripts]
 lerobot-franka-check = "lerobot_robot_franka.check:main"
+lerobot-franka-home = "lerobot_robot_franka.home:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

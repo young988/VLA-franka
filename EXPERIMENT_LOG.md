@@ -27,13 +27,13 @@
 
 - **Robotics 插件实机效果（8x 预览，[完整视频](docs/media/day2/trial_01_front.mp4)）**：
 
-  ![Robotics 插件实机效果](docs/media/day2/trial_01_front.gif)
+  <img src="docs/media/day2/trial_01_front.gif" alt="Robotics 插件实机效果" width="340" />
 
 - **腕部相机安装支架设计示意图**：
 
 | 支架设计示意图 1 | 支架设计示意图 2 |
 | :---: | :---: |
-| ![支架设计示意图 1](docs/media/day2/camera_mount_1.png) | ![支架设计示意图 2](docs/media/day2/camera_mount_2.png) |
+| <img src="docs/media/day2/camera_mount_1.png" alt="支架设计示意图 1" width="220" /> | <img src="docs/media/day2/camera_mount_2.png" alt="支架设计示意图 2" width="280" /> |
 
 ---
 
@@ -50,10 +50,16 @@
 
 - **ACT 定点抓取测试（01，前视 + 腕部双视角，3x 预览，[完整 20 episodes 视频](docs/media/day3/act_fixed_grasp_01.mp4)）**：
 
-  ![ACT 定点抓取测试](docs/media/day3/act_fixed_grasp_01.gif)
+  <img src="docs/media/day3/act_fixed_grasp_01.gif" alt="ACT 定点抓取测试" width="460" />
 
 - **ACT 位置泛化测试（02，前视 + 腕部双视角，3x 预览，[完整 10 episodes 视频](docs/media/day3/act_pos_generalization_02.mp4)）**：
 
-  ![ACT 位置泛化测试](docs/media/day3/act_pos_generalization_02.gif)
+  <img src="docs/media/day3/act_pos_generalization_02.gif" alt="ACT 位置泛化测试" width="460" />
 
+---
 
+## Day 4
+
+### 完成工作
+1. 测试昨天采集数据训练出来的效果：30 条数据的实验基本没有效果，找不到位置；60 条数据的实验能找到位置却抓不准；增加到 100 条效果提升也不大。问题应该还是在腕部相机视角上，目前已经新做了支架正在打印。
+2. 测试 DAgger 采集数据流程，准备后边试一下 ACT + DAgger 的效果。

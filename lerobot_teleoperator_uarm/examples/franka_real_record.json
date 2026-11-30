@@ -95,8 +95,8 @@
   },
   "dataset": {
     "repo_id": "local/franka_pick_place",
-    "root": "/home/young/VLA/dataset/franka/pick_place/red_chili_pepper",
-    "single_task": "Pick and place the red chili pepper",
+    "root": "/home/young/VLA/dataset/franka/pick_place/plastic_bottle",
+    "single_task": "Pick up the plastic bottle and place it in the box.",
     "fps": 30,
     "episode_time_s": 60,
     "reset_time_s": 60,
@@ -108,5 +108,5 @@
     "no_stamp": true
   },
   "display_data": true,
-  "play_sounds": false
+  "play_sounds": true
 }
