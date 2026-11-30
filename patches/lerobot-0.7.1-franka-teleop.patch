@@ -195,6 +195,192 @@ index 49520e431..ac8b94159 100644
      def __init__(self, config: RobotConfig):
          self.robot_type = self.name
          self.id = config.id
+diff --git a/src/lerobot/rollout/context.py b/src/lerobot/rollout/context.py
+index b914df826..f164c5661 100644
+--- a/src/lerobot/rollout/context.py
++++ b/src/lerobot/rollout/context.py
+@@ -312,9 +312,17 @@ def _resolve_robot_processors(
+     teleop_action: RobotProcessorPipeline | None,
+     robot_action: RobotProcessorPipeline | None,
+     robot_observation: RobotProcessorPipeline | None,
++    *,
++    robot: Robot | None = None,
++    teleop: Teleoperator | None = None,
++    fps: float | None = None,
+ ) -> ProcessorContext:
+     if teleop_action is None or robot_action is None or robot_observation is None:
+-        default_teleop, default_action, default_observation = make_default_processors()
++        default_teleop, default_action, default_observation = make_default_processors(
++            robot=robot,
++            teleop=teleop if teleop_action is None and isinstance(teleop, Teleoperator) else None,
++            fps=fps,
++        )
+         teleop_action = teleop_action or default_teleop
+         robot_action = robot_action or default_action
+         robot_observation = robot_observation or default_observation
+@@ -551,15 +559,20 @@ def build_rollout_context(
+         cfg = copy(cfg)
+         cfg.use_torch_compile = False
+ 
+-    processors = _resolve_robot_processors(
+-        teleop_action_processor, robot_action_processor, robot_observation_processor
+-    )
+     robot_wrapper, teleop = _prepare_rollout_devices(cfg)
+     robot = robot_wrapper.inner
+     dataset: LeRobotDataset | None = None
+     hardware: HardwareContext | None = None
+ 
+     try:
++        processors = _resolve_robot_processors(
++            teleop_action_processor,
++            robot_action_processor,
++            robot_observation_processor,
++            robot=robot,
++            teleop=teleop,
++            fps=cfg.fps,
++        )
+         # Retain position and base-velocity channels for mobile manipulators, plus cameras.
+         # Keep every state and action component of a sim robot, whatever its name.
+         keep_all = isinstance(robot, SimRobot)
+@@ -780,6 +793,8 @@ def build_remote_rollout_context(
+         raise ValueError("Remote rollout does not accept local policy/device/compile configuration")
+     client = RemoteClient.connect(config)
+     hardware: HardwareContext | None = None
++    wrapper: ThreadSafeRobot | None = None
++    teleop: Teleoperator | None = None
+     try:
+         descriptor = client.descriptor
+         task = cfg.dataset.single_task if cfg.dataset else cfg.task
+@@ -790,10 +805,6 @@ def build_remote_rollout_context(
+         if not action.names:
+             raise ValueError("Remote rollout requires explicit ordered canonical action component names")
+ 
+-        processors = _resolve_robot_processors(
+-            teleop_action_processor, robot_action_processor, robot_observation_processor
+-        )
+-
+         def validate_simulator(robot: SimRobot) -> None:
+             if config.semantics != robot.descriptor.semantics:
+                 raise ValueError("Remote deployment semantics differ from simulator semantics")
+@@ -810,6 +821,14 @@ def build_remote_rollout_context(
+         wrapper, teleop = _prepare_rollout_devices(
+             cfg, require_hold=True, validate_simulator=validate_simulator
+         )
++        processors = _resolve_robot_processors(
++            teleop_action_processor,
++            robot_action_processor,
++            robot_observation_processor,
++            robot=wrapper.inner,
++            teleop=teleop,
++            fps=cfg.fps,
++        )
+         hardware = _connect_rollout_hardware(wrapper, teleop)
+         robot = wrapper.inner
+ 
+@@ -892,4 +911,6 @@ def build_remote_rollout_context(
+             logger.exception("Could not close remote client after rollout setup failed")
+         if hardware is not None:
+             _disconnect_setup_hardware(hardware.robot_wrapper.inner, hardware.teleop)
++        elif wrapper is not None:
++            _disconnect_setup_hardware(wrapper.inner, teleop)
+         raise
+diff --git a/src/lerobot/rollout/strategies/dagger.py b/src/lerobot/rollout/strategies/dagger.py
+index 59016ddd8..9808b732a 100644
+--- a/src/lerobot/rollout/strategies/dagger.py
++++ b/src/lerobot/rollout/strategies/dagger.py
+@@ -265,10 +265,46 @@ class DAggerStrategy(RolloutStrategy):
+         self._pending_push: Future[None] | None = None
+         self._needs_push = Event()
+         self._episode_lock = Lock()
++        self._clutch_handover = False
++
++    def _configure_clutch_processors(self, ctx: RolloutContext) -> bool:
++        """Auto-enable clutch re-anchoring on teleop steps that opt into DAgger clutch mode."""
++        teleop_processor = getattr(ctx.processors, "teleop_action_processor", None)
++        steps = getattr(teleop_processor, "steps", ())
++        has_clutch = False
++        for step in steps:
++            if getattr(step, "auto_enable_in_dagger", False) and hasattr(step, "enable_clutch"):
++                step.enable_clutch(True)
++                has_clutch = True
++            elif getattr(step, "enabled", False) and hasattr(step, "enable_clutch"):
++                has_clutch = True
++        if has_clutch and not self._clutch_handover:
++            logger.info(
++                "DAgger clutch re-anchoring active for teleop — skipping follower smooth move on engage"
++            )
++        self._clutch_handover = has_clutch
++        return has_clutch
++
++    @staticmethod
++    def _reset_teleop_processor(ctx: RolloutContext, robot_anchor: RobotAction | None = None) -> None:
++        """Reset teleop processor state (passing an optional robot anchor to clutch steps)."""
++        teleop_processor = getattr(ctx.processors, "teleop_action_processor", None)
++        if teleop_processor is None:
++            return
++        steps = getattr(teleop_processor, "steps", None)
++        if steps is not None:
++            for step in steps:
++                if hasattr(step, "enable_clutch") and hasattr(step, "reset"):
++                    step.reset(robot_anchor=robot_anchor)
++                elif hasattr(step, "reset"):
++                    step.reset()
++        elif hasattr(teleop_processor, "reset"):
++            teleop_processor.reset()
+ 
+     def setup(self, ctx: RolloutContext) -> None:
+         """Initialise the inference engine and input device listener."""
+         self._init_engine(ctx)
++        self._configure_clutch_processors(ctx)
+         dataset_cfg = self._require_dataset_cfg(ctx.runtime.cfg)
+         if self.config.num_episodes is None:
+             self.config.num_episodes = dataset_cfg.num_episodes
+@@ -372,6 +408,9 @@ class DAggerStrategy(RolloutStrategy):
+         engine.reset()
+         interpolator.reset()
+         events.reset()
++        self._configure_clutch_processors(ctx)
++        if self._clutch_handover:
++            self._reset_teleop_processor(ctx)
+         engine.resume()
+ 
+         last_action: RobotAction | None = None
+@@ -564,6 +603,9 @@ class DAggerStrategy(RolloutStrategy):
+         engine.reset()
+         interpolator.reset()
+         events.reset()
++        self._configure_clutch_processors(ctx)
++        if self._clutch_handover:
++            self._reset_teleop_processor(ctx)
+         engine.resume()
+ 
+         last_action: RobotAction | None = None
+@@ -765,7 +807,9 @@ class DAggerStrategy(RolloutStrategy):
+ 
+         elif old_phase == DAggerPhase.PAUSED and new_phase == DAggerPhase.CORRECTING:
+             logger.info("Entering correction mode - human teleop control")
+-            if (
++            if self._clutch_handover:
++                self._reset_teleop_processor(ctx, robot_anchor=prev_action)
++            elif (
+                 self.config.smooth_handover
+                 and not teleop_supports_feedback(teleop)
+                 and prev_action is not None
+@@ -782,10 +826,14 @@ class DAggerStrategy(RolloutStrategy):
+                 teleop.disable_torque()
+ 
+         elif old_phase == DAggerPhase.CORRECTING and new_phase == DAggerPhase.PAUSED:
++            if self._clutch_handover:
++                self._reset_teleop_processor(ctx)
+             if teleop_supports_feedback(teleop):
+                 teleop.enable_torque()
+ 
+         elif new_phase == DAggerPhase.AUTONOMOUS:
++            if self._clutch_handover:
++                self._reset_teleop_processor(ctx)
+             logger.info("Resuming autonomous mode - resetting engine and interpolator")
+             interpolator.reset()
+             engine.reset()
 diff --git a/src/lerobot/scripts/lerobot_record.py b/src/lerobot/scripts/lerobot_record.py
 index 69ed900b2..24861ec70 100644
 --- a/src/lerobot/scripts/lerobot_record.py
@@ -994,6 +1180,117 @@ index 000000000..4b764ac9a
 +    teleop._on_release(SimpleNamespace(char="s"))
 +    teleop.get_action()
 +    assert teleop.misc_keys_queue.empty()
+diff --git a/tests/test_rollout.py b/tests/test_rollout.py
+index 09b042e39..bcf242b57 100644
+--- a/tests/test_rollout.py
++++ b/tests/test_rollout.py
+@@ -1365,6 +1365,106 @@ def test_dagger_correction_frames_keep_the_cycle_cadence_and_are_tagged():
+     assert _recorded_actions(dataset) == [1.0, 42.0, 42.0, 42.0]
+ 
+ 
++def test_dagger_auto_enables_clutch_skips_smooth_handover_and_reanchors(monkeypatch):
++    from lerobot.processor import (
++        ProcessorStepRegistry,
++        RobotActionProcessorStep,
++        RobotProcessorPipeline,
++        TransitionKey,
++        robot_action_observation_to_transition,
++        transition_to_robot_action,
++    )
++    from lerobot.rollout import DAggerStrategyConfig
++    from lerobot.rollout.strategies import DAggerStrategy
++    from lerobot.utils.action_interpolator import ActionInterpolator
++
++    @ProcessorStepRegistry.register("test_dummy_clutch_step")
++    class DummyClutchStep(RobotActionProcessorStep):
++        def __init__(self):
++            self.enabled = False
++            self.auto_enable_in_dagger = True
++            self.teleop_anchor = None
++            self.robot_anchor = None
++            self.pending_anchor = None
++
++        def enable_clutch(self, enabled: bool = True) -> None:
++            self.enabled = bool(enabled)
++            self.reset()
++
++        def reset(self, robot_anchor=None) -> None:
++            self.teleop_anchor = None
++            self.robot_anchor = None
++            self.pending_anchor = float(robot_anchor["m.pos"]) if robot_anchor is not None else None
++
++        def action(self, action):
++            if not self.enabled:
++                return action
++            obs = self.transition[TransitionKey.OBSERVATION]
++            val = float(action["m.pos"])
++            if self.teleop_anchor is None or self.robot_anchor is None:
++                self.teleop_anchor = val
++                self.robot_anchor = self.pending_anchor if self.pending_anchor is not None else float(obs["m.pos"])
++                self.pending_anchor = None
++            return {"m.pos": self.robot_anchor + (val - self.teleop_anchor)}
++
++        def transform_features(self, features):
++            return features
++
++    # Even with default smooth_handover=True, follower_smooth_move_to must NOT be called.
++    smooth_mock = MagicMock(side_effect=AssertionError("follower_smooth_move_to should not be called"))
++    monkeypatch.setattr("lerobot.rollout.strategies.dagger.follower_smooth_move_to", smooth_mock)
++
++    strategy = DAggerStrategy(DAggerStrategyConfig(record_autonomous=True, num_episodes=1, smooth_handover=True))
++
++    def on_tick(n):
++        if n == 2:
++            strategy._events.request_transition("pause_resume")  # -> PAUSED (prev_action=1.0)
++        elif n == 3:
++            strategy._events.request_transition("correction")  # -> CORRECTING
++
++    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=6, on_tick=on_tick)
++    clutch_step = DummyClutchStep()
++    ctx.processors.teleop_action_processor = RobotProcessorPipeline(
++        steps=[clutch_step],
++        to_transition=robot_action_observation_to_transition,
++        to_output=transition_to_robot_action,
++    )
++    ctx.hardware.teleop.feedback_features = {}
++    # Teleop starts far away (100.0) then moves by +0.5 on the second correction frame.
++    teleop_values = iter([100.0, 100.5, 101.25])
++    ctx.hardware.teleop.get_action.side_effect = lambda: {"m.pos": next(teleop_values)}
++
++    strategy._engine = ctx.policy.inference
++    strategy._interpolator = ActionInterpolator(multiplier=1)
++    strategy._episode_duration_s = 1e9
++
++    strategy._run_continuous(ctx)
++
++    assert clutch_step.enabled is True
++    smooth_mock.assert_not_called()
++    # Tick 1: autonomous (1.0); Tick 2: autonomous (2.0); Tick 3: PAUSED;
++    # Ticks 4-6: CORRECTING anchored to prev_action=2.0 + deltas (0.0, 0.5, 1.25).
++    tags = [call.args[0]["intervention"].item() for call in dataset.add_frame.call_args_list]
++    assert tags == [False, False, True, True, True]
++    assert _recorded_actions(dataset) == pytest.approx([1.0, 2.0, 2.0, 2.5, 3.25])
++
++
++def test_resolve_robot_processors_wires_robot_teleop_adapter():
++    from lerobot.robots import Robot
++    from lerobot.rollout import context
++    from lerobot.teleoperators import Teleoperator
++
++    robot = MagicMock(spec=Robot)
++    teleop = MagicMock(spec=Teleoperator)
++    adapter = MagicMock()
++    robot.make_teleop_action_processor.return_value = adapter
++
++    processors = context._resolve_robot_processors(None, None, None, robot=robot, teleop=teleop, fps=30.0)
++
++    robot.make_teleop_action_processor.assert_called_once_with(teleop, 30.0)
++    assert processors.teleop_action_processor is adapter
++
++
+ # ---------------------------------------------------------------------------
+ # Cadence summaries through the real strategy loops
+ # ---------------------------------------------------------------------------
 diff --git a/tests/utils/test_keyboard_input.py b/tests/utils/test_keyboard_input.py
 index 2f0dee889..07c007faa 100644
 --- a/tests/utils/test_keyboard_input.py

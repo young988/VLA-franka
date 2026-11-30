@@ -302,11 +302,18 @@ def test_background_updates_and_failure_expires_sample(uarm_factory):
         {"gripper_open_threshold": 1.1},
         {"gripper_close_threshold": 0.7, "gripper_open_threshold": 0.3},
         {"gripper_close_threshold": True},
+        {"clutch_mode": "disabled"},
     ],
 )
 def test_invalid_configs(kwargs):
     with pytest.raises(ValueError):
         UArmConfig(**kwargs)
+
+
+def test_clutch_mode_defaults_to_auto():
+    assert UArmConfig().clutch_mode == "auto"
+    assert UArmConfig(clutch_mode="always").clutch_mode == "always"
+    assert UArmConfig(clutch_mode="never").clutch_mode == "never"
 
 
 def test_gripper_threshold_mode_hysteresis(uarm_factory):

@@ -7,8 +7,15 @@ from lerobot.processor import RobotProcessorPipeline
 from lerobot.processor.converters import robot_action_observation_to_transition, transition_to_robot_action
 
 from lerobot_robot_franka.cartesian import mock_kinematics
-from lerobot_robot_franka.config_franka import JOINT_NAMES, MOCK_INITIAL_Q
-from lerobot_robot_franka.processor_franka import FrankaKeyboardEEToJoints
+from lerobot_robot_franka.config_franka import (
+    JOINT_NAMES,
+    MOCK_INITIAL_Q,
+    MOCK_JOINT_LOWER,
+    MOCK_JOINT_UPPER,
+    FrankaRobotConfig,
+)
+from lerobot_robot_franka.franka import FrankaRobot
+from lerobot_robot_franka.processor_franka import FrankaJointClutchStep, FrankaKeyboardEEToJoints
 
 
 def make_pipeline(*, use_gripper=False, keyboard_gripper=False, **kwargs):
@@ -123,3 +130,116 @@ def test_faulted_state_is_not_converted_to_a_motion():
 def test_keyboard_gripper_without_robot_gripper_is_rejected_at_construction():
     with pytest.raises(ValueError, match="teleop.use_gripper=false"):
         make_pipeline(keyboard_gripper=True)
+
+
+def _make_clutch_pipeline(**kwargs):
+    step = FrankaJointClutchStep(**kwargs)
+    return RobotProcessorPipeline(
+        steps=[step],
+        to_transition=robot_action_observation_to_transition,
+        to_output=transition_to_robot_action,
+    )
+
+
+def test_joint_clutch_passthrough_when_disabled():
+    pipeline = _make_clutch_pipeline(enabled=False)
+    action = {**dict(zip(JOINT_NAMES, [0.1] * 7, strict=True)), "gripper.pos": 0.08}
+    obs = {**dict(zip(JOINT_NAMES, [-0.4] * 7, strict=True)), "gripper.pos": 0.0}
+    assert pipeline((action, obs)) == action
+
+
+def test_joint_clutch_reanchors_arm_only_and_preserves_gripper():
+    pipeline = _make_clutch_pipeline(enabled=True)
+    obs = {
+        **dict(zip(JOINT_NAMES, [0.5, -0.8, 0.2, -2.0, 0.1, 1.5, 0.3], strict=True)),
+        "gripper.pos": 0.02,
+    }
+    teleop0 = {
+        **dict(zip(JOINT_NAMES, [-0.1, -1.2, 0.0, -2.8, 0.0, 2.5, 0.9], strict=True)),
+        "gripper.pos": 0.08,
+    }
+
+    # First engaged frame keeps the robot's current arm pose (zero jump) while passing gripper through.
+    out0 = pipeline((teleop0, obs))
+    for name in JOINT_NAMES:
+        assert out0[name] == pytest.approx(obs[name])
+    assert out0["gripper.pos"] == pytest.approx(0.08)
+
+    # Moving the leader applies deltas relative to the engage origin.
+    teleop1 = {
+        **teleop0,
+        "joint_1.pos": teleop0["joint_1.pos"] + 0.15,
+        "joint_4.pos": teleop0["joint_4.pos"] - 0.1,
+        "gripper.pos": 0.0,
+    }
+    out1 = pipeline((teleop1, obs))
+    assert out1["joint_1.pos"] == pytest.approx(obs["joint_1.pos"] + 0.15)
+    assert out1["joint_4.pos"] == pytest.approx(obs["joint_4.pos"] - 0.1)
+    assert out1["gripper.pos"] == pytest.approx(0.0)
+
+
+def test_joint_clutch_prefers_explicit_robot_anchor_and_reanchors_after_reset():
+    pipeline = _make_clutch_pipeline(enabled=True)
+    step = pipeline.steps[0]
+    held_action = dict(zip(JOINT_NAMES, [0.3, -0.9, 0.1, -2.1, 0.0, 1.8, 0.4], strict=True))
+    measured_obs = {k: v - 0.02 for k, v in held_action.items()}
+    measured_obs["gripper.pos"] = 0.08
+
+    step.reset(robot_anchor=held_action)
+    teleop0 = {**dict(zip(JOINT_NAMES, [0.0] * 7, strict=True)), "gripper.pos": 0.08}
+    out0 = pipeline((teleop0, measured_obs))
+    for name in JOINT_NAMES:
+        assert out0[name] == pytest.approx(held_action[name])
+
+    # Disengage, move teleop back to center while paused, then re-engage from a new robot pose.
+    step.reset()
+    new_held = {k: v + 0.25 for k, v in held_action.items()}
+    step.reset(robot_anchor=new_held)
+    teleop_recentered = {**dict(zip(JOINT_NAMES, [-0.5] * 7, strict=True)), "gripper.pos": 0.0}
+    out_reengage = pipeline((teleop_recentered, measured_obs))
+    for name in JOINT_NAMES:
+        assert out_reengage[name] == pytest.approx(new_held[name])
+    assert out_reengage["gripper.pos"] == pytest.approx(0.0)
+
+
+def test_joint_clutch_clamps_limits_and_rejects_invalid_inputs_without_latching():
+    pipeline = _make_clutch_pipeline(
+        enabled=True, lower_limits=MOCK_JOINT_LOWER, upper_limits=MOCK_JOINT_UPPER
+    )
+    obs = dict(zip(JOINT_NAMES, [0.0, 0.0, 0.0, -0.2, 0.0, 1.5, 0.0], strict=True))
+    bad = dict(zip(JOINT_NAMES, [float("nan")] + [0.0] * 6, strict=True))
+    with pytest.raises(ValueError, match="finite scalar"):
+        pipeline((bad, obs))
+    assert pipeline.steps[0]._teleop_anchor is None
+
+    teleop0 = dict(zip(JOINT_NAMES, [0.0] * 7, strict=True))
+    pipeline((teleop0, obs))
+    teleop_over = {**teleop0, "joint_4.pos": 0.5}
+    out = pipeline((teleop_over, obs))
+    assert out["joint_4.pos"] == pytest.approx(MOCK_JOINT_UPPER[3])
+
+
+@pytest.mark.parametrize(
+    ("clutch_mode", "expect_pipeline", "expect_enabled", "expect_auto"),
+    [
+        ("auto", True, False, True),
+        ("always", True, True, True),
+        ("never", False, False, False),
+    ],
+)
+def test_franka_make_teleop_action_processor_for_uarm(
+    clutch_mode, expect_pipeline, expect_enabled, expect_auto
+):
+    robot = FrankaRobot(FrankaRobotConfig(mock=True, cameras={}))
+    teleop = SimpleNamespace(
+        config=SimpleNamespace(type="uarm", joint_names=list(JOINT_NAMES), clutch_mode=clutch_mode)
+    )
+    processor = robot.make_teleop_action_processor(teleop, 30.0)
+    if not expect_pipeline:
+        assert processor is None
+    else:
+        assert processor is not None
+        step = processor.steps[0]
+        assert isinstance(step, FrankaJointClutchStep)
+        assert step.enabled is expect_enabled
+        assert step.auto_enable_in_dagger is expect_auto

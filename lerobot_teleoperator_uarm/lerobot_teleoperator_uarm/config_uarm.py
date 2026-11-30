@@ -47,6 +47,10 @@ class UArmConfig(TeleoperatorConfig):
     # Median-3 + EMA low-pass smoothing (1.0 disables filtering) and output deadband [rad].
     smoothing_alpha: float = 0.35
     joint_deadband_rad: float = 0.005
+    # Arm joint clutch re-anchoring on engage: "auto" enables engage-relative deltas in
+    # DAgger rollout while keeping standard absolute mapping in teleoperate/record;
+    # "always" enables it everywhere; "never" keeps fixed-zero absolute mapping everywhere.
+    clutch_mode: Literal["auto", "always", "never"] = "auto"
 
     def __post_init__(self) -> None:
         if self.backend not in ("zhonglin", "feetech"):
@@ -153,6 +157,8 @@ class UArmConfig(TeleoperatorConfig):
             or self.joint_deadband_rad < 0.0
         ):
             raise ValueError("joint_deadband_rad must be finite and nonnegative")
+        if self.clutch_mode not in ("auto", "always", "never"):
+            raise ValueError("clutch_mode must be 'auto', 'always', or 'never'")
 
     @property
     def all_servo_ids(self) -> list[int]:

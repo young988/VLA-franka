@@ -85,30 +85,68 @@ class FrankaRobot(Robot):
     def make_teleop_action_processor(
         self, teleop: "Teleoperator", fps: float
     ) -> "RobotProcessorPipeline[tuple[RobotAction, RobotObservation], RobotAction] | None":
-        if teleop.config.type != "keyboard_ee":
-            return None
-        from lerobot.processor import RobotProcessorPipeline
-        from lerobot.processor.converters import (
-            robot_action_observation_to_transition,
-            transition_to_robot_action,
-        )
+        if teleop.config.type == "keyboard_ee":
+            from lerobot.processor import RobotProcessorPipeline
+            from lerobot.processor.converters import (
+                robot_action_observation_to_transition,
+                transition_to_robot_action,
+            )
 
-        from .processor_franka import FrankaKeyboardEEToJoints
+            from .processor_franka import FrankaKeyboardEEToJoints
 
-        return RobotProcessorPipeline(
-            steps=[
-                FrankaKeyboardEEToJoints(
-                    robot=self,
-                    fps=fps,
-                    translation_speed=self.config.teleop_translation_speed,
-                    damping=self.config.teleop_ik_damping,
-                    use_gripper=self.config.use_gripper,
-                    keyboard_gripper=teleop.config.use_gripper,
-                )
-            ],
-            to_transition=robot_action_observation_to_transition,
-            to_output=transition_to_robot_action,
-        )
+            return RobotProcessorPipeline(
+                steps=[
+                    FrankaKeyboardEEToJoints(
+                        robot=self,
+                        fps=fps,
+                        translation_speed=self.config.teleop_translation_speed,
+                        damping=self.config.teleop_ik_damping,
+                        use_gripper=self.config.use_gripper,
+                        keyboard_gripper=teleop.config.use_gripper,
+                    )
+                ],
+                to_transition=robot_action_observation_to_transition,
+                to_output=transition_to_robot_action,
+            )
+        if teleop.config.type == "uarm":
+            clutch_mode = getattr(teleop.config, "clutch_mode", "auto")
+            if clutch_mode == "never":
+                return None
+            from lerobot.processor import RobotProcessorPipeline
+            from lerobot.processor.converters import (
+                robot_action_observation_to_transition,
+                transition_to_robot_action,
+            )
+
+            from .config_franka import MOCK_JOINT_LOWER, MOCK_JOINT_UPPER
+            from .processor_franka import FrankaJointClutchStep
+
+            teleop_joint_names = tuple(getattr(teleop.config, "joint_names", None) or JOINT_NAMES)
+            matches_franka_joints = teleop_joint_names == JOINT_NAMES
+            lower = (
+                tuple(self.config.joint_lower_limits)
+                if matches_franka_joints and self.config.joint_lower_limits is not None
+                else (MOCK_JOINT_LOWER if matches_franka_joints and self.config.mock else None)
+            )
+            upper = (
+                tuple(self.config.joint_upper_limits)
+                if matches_franka_joints and self.config.joint_upper_limits is not None
+                else (MOCK_JOINT_UPPER if matches_franka_joints and self.config.mock else None)
+            )
+            return RobotProcessorPipeline(
+                steps=[
+                    FrankaJointClutchStep(
+                        joint_names=teleop_joint_names,
+                        enabled=(clutch_mode == "always"),
+                        auto_enable_in_dagger=(clutch_mode in ("auto", "always")),
+                        lower_limits=lower,
+                        upper_limits=upper,
+                    )
+                ],
+                to_transition=robot_action_observation_to_transition,
+                to_output=transition_to_robot_action,
+            )
+        return None
 
     def __init__(self, config: FrankaRobotConfig):
         super().__init__(config)

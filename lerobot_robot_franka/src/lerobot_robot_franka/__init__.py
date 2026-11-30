@@ -2,6 +2,6 @@
 
 from .config_franka import FrankaRobotConfig
 from .franka import FrankaRobot
-from .processor_franka import FrankaKeyboardEEToJoints
+from .processor_franka import FrankaJointClutchStep, FrankaKeyboardEEToJoints
 
-__all__ = ["FrankaKeyboardEEToJoints", "FrankaRobot", "FrankaRobotConfig"]
+__all__ = ["FrankaJointClutchStep", "FrankaKeyboardEEToJoints", "FrankaRobot", "FrankaRobotConfig"]
