@@ -101,6 +101,7 @@ lerobot-teleoperate \
   --robot.type=franka \
   --robot.robot_ip=172.16.0.2 \
   --robot.use_gripper=false \
+  --robot.cameras='{}' \
   --teleop.type=keyboard_ee \
   --teleop.use_gripper=false \
   --fps=30
@@ -164,6 +165,7 @@ if __name__ == "__main__":
 ```bash
 lerobot-record \
   --robot.type=franka --robot.robot_ip=172.16.0.2 --robot.use_gripper=false \
+  --robot.cameras='{}' \
   --teleop.type=keyboard_ee --teleop.use_gripper=false \
   --dataset.repo_id=local/franka_keyboard \
   --dataset.root=/home/young/VLA/datasets/franka_keyboard \
@@ -180,6 +182,7 @@ lerobot-record \
 ```bash
 lerobot-replay \
   --robot.type=franka --robot.robot_ip=172.16.0.2 --robot.use_gripper=false \
+  --robot.cameras='{}' \
   --dataset.repo_id=local/franka_keyboard \
   --dataset.root=/home/young/VLA/datasets/franka_keyboard \
   --dataset.episode=0
@@ -204,11 +207,15 @@ lerobot-replay \
 - 使用官方 `AsyncPositionControlHandler` 的原生低频 joint-position 模式；机器人侧处理目标轨迹，Python 不运行 1 kHz 实时伺服循环。该 SDK 接口仍标为 experimental。
 - 机械臂进程独占一个 SDK Robot 连接并串行收发。控制器在首次有效动作时启动；连接和相机预热期间不发送运动目标，不自动回 home。
 - 异步点到点目标到达且返回 Idle 时释放该次控制会话；后续不同目标启动新会话。`active=False, target_status=kTargetReached` 表示上个目标已完成，不表示仍持有原生控制器。Move 状态下即使容差内已到达，也不会提前结束控制。若新目标恰好在旧运动结束时提交，且 Idle 的期望位置/速度严格证明上一目标完成，则释放旧会话并报告新目标未执行；读状态不会自动重发。下一次显式动作决定后续目标。无法确认的 Idle 仍报错。
-- 默认 `maximum_joint_velocities=None` 在插件内解析为 [FR3 官方标称速度上限](https://frankarobotics.github.io/docs/robot_specifications.html#limits-for-franka-research-3-fr3) `[2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26]` rad/s，并显式传给 SDK；不是动态从机器人读取。pylibfranka 0.21.3 的 variable-rate 启动要求非空速度数组，虽然 Configuration 注释声称可留空。此修复不施加额外 0.2 rad/s 上限，机器人侧仍执行自身的位置相关速度限制。可显式提供七维正数速度覆盖值。可选关节阻抗/碰撞阈值只有显式配置时才写入；默认保留机器人当前设置。
+- 默认 `maximum_joint_velocities` 为 `[0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]` rad/s；显式传入 `None` 时在插件内解析为 [FR3 官方标称速度上限](https://frankarobotics.github.io/docs/robot_specifications.html#limits-for-franka-research-3-fr3) `[2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26]` rad/s 并显式传给 SDK（pylibfranka 0.21.3 的 variable-rate 启动要求非空速度数组）。机器人侧仍执行自身的位置相关速度限制。可显式提供七维正数速度覆盖值。
+- `joint_impedance` 默认写入 J1–J7 刚度 `[600, 600, 600, 600, 250, 150, 50] N·m/rad`。可传入七轴刚度覆盖，也可显式传入 `None` 沿用机器人当前刚度。
+- `collision_torque_thresholds` 默认七轴各 `100 N·m`，`collision_force_thresholds` 默认 XYZ 各 `100 N`、旋转三轴各 `100 N·m`。后端将这两组数组用于接触和碰撞阈值。两项均设为 `None` 时沿用机器人当前设置。
+- 实时模式下，`maximum_joint_acceleration` 为每个关节共用的命令轨迹加速度上限，默认 `1.0 rad/s²`，可通过 `--robot.maximum_joint_acceleration` 覆盖。
 - 默认 `joint_lower_limits=None`、`joint_upper_limits=None`，不设置额外静态关节范围。实机目标由 SDK 按所连接机器人的实际限制接受或拒绝；当前 pylibfranka 不导出读取 URDF 的接口，插件不声称通过 Python 动态读取了这些限制。需要应用级范围时，显式同时配置七维上下界。`mock=True` 使用官方标称范围模拟越界拒绝，不据此限制实机。
-- `command_timeout=0.5` 秒内没有新动作/hold，独立机械臂进程发出停止并锁定故障。读观测不能续此计时。正常停止可再次发送目标启动；故障需要先排除原因，再显式 recover 或重连。推理/动作分块间隔应小于此值。
+- 工作台默认连接超时为 `15 s`，命令看门狗超时为 `30 s`。没有新动作或 `hold()` 时，看门狗超时后会停止并锁定故障。观察读取不会刷新计时。
+- 默认相机为 `front`（`420122071571`）和 `wrist`（`044322073013`），均为 `640×480 @ 30 FPS` RGB。纯机械臂操作可传入 `cameras={}`。Mock 和只读模式在省略相机时使用空配置。
 - SDK 拒绝目标、SDK 指令错误或观测/相机错误会触发停止。动作字段、类型及有限数值等本地校验不通过时，不发送新目标。软件停止依赖网络和机器人响应，无法替代实机停止按钮。
-- 夹爪 `move`/`grasp` 会阻塞官方 Python 绑定，因此由独立进程执行，连续命令采用单个最新目标槽避免积压。默认 `gripper_mode="grasp"`：关闭指令执行 40 N 力控抓取，打开指令使用 move，重复目标不会重复抓取。`gripper_epsilon_outer=0.08` 允许以闭合目标抓住不同宽度的物体；可按任务缩小容差。纯宽度控制设置 `gripper_mode="move"`，此模式的 move 接触失败会作为错误上报。显式 `grasp()` 支持单次指定力和容差。
+- 夹爪 `move`/`grasp` 会阻塞官方 Python 绑定，因此由独立进程执行，连续命令采用单个最新目标槽避免积压。默认 `gripper_mode="grasp"`，关闭时执行 `40 N` 力控抓取，打开时使用 move，重复目标不会重复抓取。默认速度 `0.08 m/s`，超时 `10 s`。`gripper_epsilon_outer=0.08` 允许以闭合目标抓住不同宽度的物体，可按任务缩小容差。纯宽度控制设置 `gripper_mode="move"`，此模式的 move 接触失败会作为错误上报。显式 `grasp()` 支持单次指定力和容差。
 - 夹爪运动期间提供**最近一次实测宽度**，并在 `get_robot_state()['gripper']` 暴露 `timestamp`、`moving`、`stale`；不是实时中间宽度。样本超过 `gripper_timeout` 会报错并停止采集。不要将这段时间的夹爪状态当作同步实时测量。
 - `mock=True` 模拟 arm/gripper 的接口、异常和限位，不模拟机器人动力学；配置了真实相机时，相机仍会连接硬件。
 

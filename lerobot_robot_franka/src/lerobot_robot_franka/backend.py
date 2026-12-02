@@ -15,7 +15,12 @@ from collections import deque
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from .config_franka import FR3_MAX_JOINT_VELOCITIES, MOCK_JOINT_LOWER, MOCK_JOINT_UPPER
+from .config_franka import (
+    FR3_DEFAULT_JOINT_ACCELERATION,
+    FR3_MAX_JOINT_VELOCITIES,
+    MOCK_JOINT_LOWER,
+    MOCK_JOINT_UPPER,
+)
 
 if TYPE_CHECKING:
     from .config_franka import FrankaRobotConfig
@@ -29,6 +34,7 @@ _CONFIG_FIELDS = (
     "control_mode",
     "max_relative_target",
     "maximum_joint_velocities",
+    "maximum_joint_acceleration",
     "joint_lower_limits",
     "joint_upper_limits",
     "goal_tolerance",
@@ -39,7 +45,6 @@ _CONFIG_FIELDS = (
 )
 _MOCK_Q = [-0.0059, -1.4723, 0.0059, -2.95, -0.0028, 1.6555, 0.8048]
 _RT_DT = 0.001
-_RT_MAX_ACCEL = 4.0
 _RT_BRAKE_ACCEL = 2.0
 _RT_MAX_JERK = 200.0
 _RT_KP = 10.0
@@ -89,7 +94,7 @@ def _step_realtime_servo(
     *,
     stopping: bool = False,
     dt: float = _RT_DT,
-    a_max: float = _RT_MAX_ACCEL,
+    a_max: float = FR3_DEFAULT_JOINT_ACCELERATION,
     a_brake: float = _RT_BRAKE_ACCEL,
     j_max: float = _RT_MAX_JERK,
     kp: float = _RT_KP,
@@ -101,13 +106,14 @@ def _step_realtime_servo(
     dq_next = [0.0] * 7
     ddq_next = [0.0] * 7
     max_da = j_max * dt
+    brake_acceleration = min(a_brake, a_max)
     for i in range(7):
         if stopping:
             v_des = 0.0
         else:
             err = target[i] - q_cmd[i]
             v_lin = kp * err
-            v_brk = math.sqrt(2.0 * a_brake * abs(err))
+            v_brk = math.sqrt(2.0 * brake_acceleration * abs(err))
             v_des = math.copysign(min(abs(v_lin), v_brk), err)
             v_des = max(v_lower[i], min(v_upper[i], v_des))
         a_des = max(-a_max, min(a_max, kd * (v_des - dq_cmd[i])))
@@ -468,18 +474,14 @@ class _ArmSession:
             return False
         try:
             robot_state, _duration = self._rt_control.readOnce()
-            if self._rt_q_cmd is None:
-                self._rt_q_cmd = list(robot_state.q_d)
-                with self._rt_lock:
-                    self._rt_latest_state = robot_state
-                self._rt_started.set()
-            else:
-                with self._rt_lock:
-                    self._rt_latest_state = robot_state
+            starting = self._rt_q_cmd is None
             with self._rt_lock:
+                self._rt_latest_state = robot_state
                 target = self._rt_target
                 stopping = self._rt_stop_requested
                 last_cmd_at = self._last_command_at
+            if starting:
+                self._rt_started.set()
             if not stopping and last_cmd_at is not None:
                 if self._clock() - last_cmd_at > self.config.command_timeout:
                     stopping = True
@@ -488,14 +490,17 @@ class _ArmSession:
                             f"Command watchdog expired after {self.config.command_timeout:g} seconds"
                         )
                         self._rt_stop_requested = True
-            goal = self._rt_q_cmd if target is None else target
+            # FCI may extrapolate during a missed cycle. It checks the next
+            # setpoint against these reported derivatives on its 1 ms grid.
+            goal = robot_state.q_d if target is None else target
             self._rt_q_cmd, self._rt_dq_cmd, self._rt_ddq_cmd = _step_realtime_servo(
-                self._rt_q_cmd,
-                self._rt_dq_cmd,
-                self._rt_ddq_cmd,
+                robot_state.q_d,
+                robot_state.dq_d,
+                robot_state.ddq_d,
                 goal,
                 self._rt_v_max,
                 stopping=stopping,
+                a_max=self.config.maximum_joint_acceleration,
             )
             cmd = self._sdk.JointPositions(self._rt_q_cmd)
             if stopping:

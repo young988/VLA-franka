@@ -94,6 +94,8 @@ lerobot-uarm-init \
 ```bash
 lerobot-teleoperate \
   --robot.type=franka --robot.robot_ip=172.16.0.2 --robot.use_gripper=false \
+  --robot.maximum_joint_velocities='[2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26]' \
+  --robot.maximum_joint_acceleration=4.0 \
   --teleop.type=uarm --teleop.id=uarm_fr3 \
   --teleop.port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
   --teleop.servo_ids='[0,1,2,3,4,5,6]' \

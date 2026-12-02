@@ -25,6 +25,7 @@ def main():
             mock=False,
             read_only=False,
             use_gripper=False,
+            cameras={},
             maximum_joint_velocities=[0.05] * 7,
             max_relative_target=0.003,
             joint_lower_limits=[q - 0.008 for q in previous_q],

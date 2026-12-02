@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from lerobot.cameras import CameraConfig
+from lerobot.cameras.realsense import RealSenseCameraConfig
 from lerobot.robots import RobotConfig
 
 JOINT_NAMES = tuple(f"joint_{i}.pos" for i in range(1, 8))
@@ -12,6 +13,9 @@ JOINT_NAMES = tuple(f"joint_{i}.pos" for i in range(1, 8))
 # Native variable-rate control requires explicit values despite its optional API.
 # https://frankarobotics.github.io/docs/robot_specifications.html
 FR3_MAX_JOINT_VELOCITIES = (2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26)
+# Safe default joint velocity cap [rad/s] for tabletop manipulation / rollout.
+FR3_DEFAULT_JOINT_VELOCITIES = (0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8)
+FR3_DEFAULT_JOINT_ACCELERATION = 1.0  # rad/s²
 # Nominal FR3 limits used ONLY by the software mock. On hardware the native
 # controller enforces the actual robot's limits, not a table embedded here.
 # https://frankarobotics.github.io/docs/robot_specifications.html
@@ -39,9 +43,11 @@ def positive_finite(name: str, value: float) -> None:
 @RobotConfig.register_subclass("franka")
 @dataclass
 class FrankaRobotConfig(RobotConfig):
+    id: str | None = field(default="fr3", kw_only=True)
     robot_ip: str = "172.16.0.2"
     use_gripper: bool = True
-    cameras: dict[str, CameraConfig] = field(default_factory=dict)
+    # Omitted cameras select the workbench pair. Pass {} for arm-only operation.
+    cameras: dict[str, CameraConfig] | None = None
     # Mock emulates only the arm and gripper. Configured cameras remain real devices.
     mock: bool = False
     read_only: bool = False
@@ -49,29 +55,37 @@ class FrankaRobotConfig(RobotConfig):
     # "realtime" runs a 1 kHz joint-position servo loop via start_joint_position_control;
     # "async" selects pylibfranka's low-rate AsyncPositionControlHandler fallback.
     control_mode: Literal["realtime", "async"] = "realtime"
-    # No additional clipping, speed cap, or workspace reduction by default.
-    # Explicit settings below opt into application-level restrictions.
+    # Optional cap on each target's distance from the measured joint position.
     max_relative_target: float | None = None
-    # None selects the published FR3 nominal speeds above; never forward None
-    # to pylibfranka's variable-rate motion generator.
-    maximum_joint_velocities: list[float] | None = None
+    # Defaults to FR3_DEFAULT_JOINT_VELOCITIES; explicit None selects the published
+    # FR3 nominal speeds above without forwarding None to pylibfranka.
+    maximum_joint_velocities: list[float] | None = field(
+        default_factory=lambda: list(FR3_DEFAULT_JOINT_VELOCITIES)
+    )
+    # Per-joint acceleration cap for the realtime command trajectory [rad/s²].
+    maximum_joint_acceleration: float = FR3_DEFAULT_JOINT_ACCELERATION
     joint_lower_limits: list[float] | None = None
     joint_upper_limits: list[float] | None = None
     goal_tolerance: float = 0.001
     # Watchdog starts on the first action, not at connect or during camera warmup.
-    command_timeout: float = 0.5
-    connection_timeout: float = 10.0
+    command_timeout: float = 30.0
+    connection_timeout: float = 15.0
     # Official keyboard_ee input: meters per second along each pressed base axis.
     teleop_translation_speed: float = 0.02
     teleop_ik_damping: float = 0.01
-    # Leave existing robot impedance and collision settings untouched unless supplied.
-    joint_impedance: list[float] | None = None
-    collision_torque_thresholds: list[float] | None = None
-    collision_force_thresholds: list[float] | None = None
+    # Joint stiffness [N·m/rad] matching the ROS 2 policy_joint_controller k_gains.
+    # Set to None to keep the robot's current stiffness.
+    joint_impedance: list[float] | None = field(
+        default_factory=lambda: [600.0, 600.0, 600.0, 600.0, 250.0, 150.0, 50.0]
+    )
+    # Contact and collision thresholds matching the U-Arm hardware configuration.
+    # Torque is in N·m. Cartesian wrench is in N for XYZ and N·m for Rx/Ry/Rz.
+    collision_torque_thresholds: list[float] | None = field(default_factory=lambda: [100.0] * 7)
+    collision_force_thresholds: list[float] | None = field(default_factory=lambda: [100.0] * 6)
     gripper_speed: float = 0.08
     gripper_max_width: float = 0.08
     gripper_command_tolerance: float = 0.001
-    gripper_timeout: float = 20.0
+    gripper_timeout: float = 10.0
     # Closing uses force-limited grasp; opening uses move. Use "move" for pure width positioning.
     gripper_mode: str = "grasp"
     gripper_grasp_force: float = 40.0
@@ -89,6 +103,17 @@ class FrankaRobotConfig(RobotConfig):
     gripper_binarize_debounce_steps: int = 1
 
     def __post_init__(self) -> None:
+        if self.cameras is None:
+            self.cameras = {}
+            if not (self.mock or self.read_only):
+                self.cameras = {
+                    "front": RealSenseCameraConfig(
+                        serial_number_or_name="420122071571", width=640, height=480, fps=30
+                    ),
+                    "wrist": RealSenseCameraConfig(
+                        serial_number_or_name="044322073013", width=640, height=480, fps=30
+                    ),
+                }
         super().__post_init__()
         if not self.robot_ip.strip():
             raise ValueError("robot_ip must not be empty")
@@ -96,6 +121,7 @@ class FrankaRobotConfig(RobotConfig):
             raise ValueError("control_mode must be 'realtime' or 'async'")
         for name in (
             "goal_tolerance",
+            "maximum_joint_acceleration",
             "command_timeout",
             "connection_timeout",
             "teleop_translation_speed",

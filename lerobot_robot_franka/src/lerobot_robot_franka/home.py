@@ -117,8 +117,8 @@ def _load_robot_config(
 
     _apply_robot_overrides(robot_dict, extra_args)
     robot_dict.pop("type", None)
-    # Homing never opens cameras; ignore raw camera dicts from record/rollout configs.
-    robot_dict.pop("cameras", None)
+    # Homing never opens cameras.
+    robot_dict["cameras"] = {}
 
     if robot_ip is not None:
         robot_dict["robot_ip"] = robot_ip

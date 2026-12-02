@@ -29,6 +29,7 @@ def main() -> None:
         mock=args.mock,
         use_gripper=not args.no_gripper,
         read_only=not args.hold_current,
+        cameras={},
     )
     robot = FrankaRobot(config)
     print(

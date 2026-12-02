@@ -170,7 +170,7 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
     config = FrankaRobotConfig(
-        robot_ip=args.robot_ip, mock=args.mock, use_gripper=False, read_only=args.check_only
+        robot_ip=args.robot_ip, mock=args.mock, use_gripper=False, read_only=args.check_only, cameras={}
     )
     try:
         with FrankaRobot(config) as robot:

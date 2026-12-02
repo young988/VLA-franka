@@ -111,8 +111,8 @@ def _load_configs(
     _apply_overrides(teleop_dict, robot_dict, extra_args)
     teleop_dict.pop("type", None)
     robot_dict.pop("type", None)
-    # Init alignment never opens cameras; ignore raw camera dicts from record configs.
-    robot_dict.pop("cameras", None)
+    # Init alignment never opens cameras.
+    robot_dict["cameras"] = {}
 
     teleop_cfg = UArmConfig(**_filter_dataclass_kwargs(UArmConfig, teleop_dict, "uarm"))
     robot_cfg = FrankaRobotConfig(**_filter_dataclass_kwargs(FrankaRobotConfig, robot_dict, "franka"))

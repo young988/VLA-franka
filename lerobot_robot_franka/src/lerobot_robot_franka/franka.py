@@ -155,7 +155,7 @@ class FrankaRobot(Robot):
         self._gripper_closed: bool | None = None
         self._gripper_pending_steps = 0
         self._backend = ArmBackend(config)
-        self.cameras = make_cameras_from_configs(config.cameras)
+        self.cameras = make_cameras_from_configs(config.cameras or {})
         self._gripper = None
         if config.use_gripper:
             self._gripper = (

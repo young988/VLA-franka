@@ -42,7 +42,7 @@ class UArmConfig(TeleoperatorConfig):
     read_timeout_s: float = 0.05
     command_delay_s: float = 0.008
     read_retries: int = 1
-    max_sample_age_s: float = 0.25
+    max_sample_age_s: float = 0.6
     max_joint_jump_rad: float = math.pi / 2
     # Median-3 + EMA low-pass smoothing (1.0 disables filtering) and output deadband [rad].
     smoothing_alpha: float = 0.35

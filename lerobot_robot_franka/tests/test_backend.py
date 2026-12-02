@@ -175,12 +175,12 @@ def test_mock_state_diagnostics_report_instantaneous_targets_without_renewing_wa
     assert idle["target_status"] is None
     target = [q + 0.001 for q in _MOCK_Q]
     session.send_target(target)
-    now[0] = 0.4
+    now[0] = 29.9
     active = session.get_state()
     assert active["q_d"] == active["q"] == active["last_joint_target"] == target
     assert active["target_status"] == "kTargetReached"
     assert session._last_command_at == 0.0
-    now[0] = 0.6
+    now[0] = 30.1
     session.check_watchdog()
     expired = session.get_state()
     assert "watchdog" in expired["fault"]
@@ -210,7 +210,7 @@ def test_native_async_is_lazy_and_clips_against_fresh_measured_joints():
     session.disconnect()
 
 
-def test_default_targets_are_not_clipped_and_velocity_is_fr3_nominal():
+def test_default_targets_are_not_clipped_and_velocity_uses_safe_default():
     sdk, _, handler, handler_type = _fake_sdk()
     session = _ArmSession(_values(), sdk=sdk)
     session.connect()
@@ -219,15 +219,7 @@ def test_default_targets_are_not_clipped_and_velocity_is_fr3_nominal():
     target[0] = 2.8  # Outside the previous software range and > 0.05 rad from q.
     assert session.send_target(target) == target
     assert handler.targets[-1] == target
-    assert handler_type.configurations[0].maximum_joint_velocities == [
-        2.62,
-        2.62,
-        2.62,
-        2.62,
-        5.26,
-        4.18,
-        5.26,
-    ]
+    assert handler_type.configurations[0].maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
     session.disconnect()
 
 
@@ -237,15 +229,7 @@ def test_default_hold_satisfies_variable_rate_startup_velocity_requirement():
     session.connect()
     assert session.hold() == _MOCK_Q
     assert handler.targets == [_MOCK_Q]
-    assert handler_type.configurations[0].maximum_joint_velocities == [
-        2.62,
-        2.62,
-        2.62,
-        2.62,
-        5.26,
-        4.18,
-        5.26,
-    ]
+    assert handler_type.configurations[0].maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
     assert session.get_state()["active"]
     session.stop()
     session.disconnect()

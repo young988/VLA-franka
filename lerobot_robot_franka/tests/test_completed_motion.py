@@ -31,9 +31,16 @@ class _CompletedMotionRobot:
         self.handlers = []
         self.stop_count = 0
         self.stop_error = None
+        self.joint_impedance = None
 
     def read_once(self):
         return self.state
+
+    def set_joint_impedance(self, values):
+        self.joint_impedance = list(values)
+
+    def set_collision_behavior(self, *_thresholds):
+        pass
 
     def stop(self):
         self.stop_count += 1

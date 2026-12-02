@@ -188,6 +188,7 @@ def main() -> None:
         command_timeout=3.0,
         gripper_mode="move",
         gripper_speed=0.09,
+        cameras={},
     )
     robot = FrankaRobot(cfg)
     armed = False

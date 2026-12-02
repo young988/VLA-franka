@@ -8,6 +8,7 @@ import draccus
 import numpy as np
 import pytest
 from lerobot.cameras.opencv import OpenCVCameraConfig
+from lerobot.cameras.realsense import RealSenseCameraConfig
 from lerobot.robots import Robot, RobotConfig, make_robot_from_config
 from lerobot.utils.errors import DeviceAlreadyConnectedError, DeviceNotConnectedError
 from lerobot.utils.feature_utils import build_dataset_frame, hw_to_dataset_features
@@ -73,6 +74,18 @@ def test_config_registry_cli_and_factory(tmp_path):
     assert not robot.is_connected
 
 
+def test_workbench_camera_defaults_and_explicit_opt_out():
+    config = FrankaRobotConfig()
+    assert config.id == "fr3"
+    assert config.cameras == {
+        "front": RealSenseCameraConfig(serial_number_or_name="420122071571", width=640, height=480, fps=30),
+        "wrist": RealSenseCameraConfig(serial_number_or_name="044322073013", width=640, height=480, fps=30),
+    }
+    assert FrankaRobotConfig(cameras={}).cameras == {}
+    assert FrankaRobotConfig(mock=True).cameras == {}
+    assert FrankaRobotConfig(read_only=True).cameras == {}
+
+
 @pytest.mark.parametrize("use_gripper", [False, True])
 def test_features_exist_before_connection_and_match_observations(robot_factory, use_gripper):
     robot = robot_factory(use_gripper=use_gripper)
@@ -136,7 +149,7 @@ def test_joint_targets_are_radians_and_return_the_applied_action(robot_factory):
 def test_default_targets_are_not_clipped_or_restricted_to_old_conservative_range(robot_factory):
     robot = robot_factory(use_gripper=False)
     assert robot.config.max_relative_target is None
-    assert robot.config.maximum_joint_velocities is None
+    assert robot.config.maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
     assert robot.config.joint_lower_limits is None
     assert robot.config.joint_upper_limits is None
     robot.connect()
@@ -332,12 +345,15 @@ def test_lerobot_dataset_frames_have_aligned_action_and_state(robot_factory, use
         {"maximum_joint_velocities": [0.0] * 7},
         {"maximum_joint_velocities": [float("nan")] * 7},
         {"maximum_joint_velocities": [True] * 7},
+        {"maximum_joint_acceleration": 0.0},
+        {"maximum_joint_acceleration": float("inf")},
         {"joint_lower_limits": [-10.0] * 7},
         {"joint_upper_limits": [10.0] * 7},
         {"joint_lower_limits": [0.0] * 7, "joint_upper_limits": [0.0] * 7},
         {"joint_lower_limits": [float("nan")] * 7, "joint_upper_limits": [1.0] * 7},
         {"joint_impedance": [100.0] * 6},
-        {"collision_torque_thresholds": [20.0] * 7},
+        {"collision_torque_thresholds": [20.0] * 6},
+        {"collision_torque_thresholds": None},
         {"gripper_max_width": 0.09},
         {"gripper_speed": 0.2},
     ],

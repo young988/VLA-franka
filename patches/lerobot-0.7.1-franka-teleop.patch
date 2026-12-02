@@ -195,6 +195,50 @@ index 49520e431..ac8b94159 100644
      def __init__(self, config: RobotConfig):
          self.robot_type = self.name
          self.id = config.id
+diff --git a/src/lerobot/rollout/configs.py b/src/lerobot/rollout/configs.py
+index 3057b32c5..ac1750799 100644
+--- a/src/lerobot/rollout/configs.py
++++ b/src/lerobot/rollout/configs.py
+@@ -149,11 +149,13 @@ class DAggerKeyboardConfig:
+     """Keyboard key bindings for DAgger controls.
+ 
+     Keys are specified as single characters (e.g. ``"c"``, ``"h"``) or
+-    special key names (``"space"``).
++    special key names (``"space"``, ``"left"``, ``"right"``).
+     """
+ 
+     pause_resume: str = "space"
+     correction: str = "tab"
++    discard: str = "left"
++    resume: str = "right"
+     upload: str = "enter"
+ 
+ 
+@@ -168,6 +170,8 @@ class DAggerPedalConfig:
+     pause_resume: str = "KEY_A"
+     correction: str = "KEY_B"
+     upload: str = "KEY_C"
++    discard: str | None = None
++    resume: str | None = None
+ 
+ 
+ @RolloutStrategyConfig.register_subclass("episodic")
+@@ -220,11 +224,13 @@ class DAggerStrategyConfig(RolloutStrategyConfig):
+     Intervention frames are tagged with ``intervention=True``.
+ 
+     Input is controlled via either a keyboard or foot pedal, selected by
+-    ``input_device``.  Each device exposes three actions:
++    ``input_device``.  Each device exposes five actions:
+ 
+     1. **pause_resume** — toggle policy execution on/off.
+     2. **correction** — toggle human correction recording.
+-    3. **upload** — push dataset to hub on demand (corrections-only mode).
++    3. **discard** — discard the current unsaved correction/episode buffer, return to initial position, and pause for environment reset (keyboard default: ``"left"``).
++    4. **resume** — resume autonomous policy execution from ``PAUSED`` after environment reset (keyboard default: ``"right"``).
++    5. **upload** — push dataset to hub on demand (corrections-only mode).
+ 
+     When ``record_autonomous=False`` (default) only human-correction windows
+     are recorded — each correction becomes its own episode.  Set to ``True``
 diff --git a/src/lerobot/rollout/context.py b/src/lerobot/rollout/context.py
 index b914df826..f164c5661 100644
 --- a/src/lerobot/rollout/context.py
@@ -285,10 +329,143 @@ index b914df826..f164c5661 100644
 +            _disconnect_setup_hardware(wrapper.inner, teleop)
          raise
 diff --git a/src/lerobot/rollout/strategies/dagger.py b/src/lerobot/rollout/strategies/dagger.py
-index 59016ddd8..9808b732a 100644
+index 59016ddd8..b1785fe21 100644
 --- a/src/lerobot/rollout/strategies/dagger.py
 +++ b/src/lerobot/rollout/strategies/dagger.py
-@@ -265,10 +265,46 @@ class DAggerStrategy(RolloutStrategy):
+@@ -19,11 +19,12 @@ imitation learning.  Alternates between autonomous policy execution and
+ human intervention via teleoperator.
+ 
+ Input is controlled via either a keyboard or foot pedal, selected by
+-the ``input_device`` config field.  Each device exposes three actions:
++the ``input_device`` config field.  Each device exposes four actions:
+ 
+     1. **pause_resume** — Toggle policy execution (AUTONOMOUS <-> PAUSED).
+     2. **correction**   — Toggle correction recording (PAUSED <-> CORRECTING).
+-    3. **upload**        — Push dataset to hub on demand (corrections-only mode).
++    3. **discard**      — Discard the current unsaved correction/episode (default: Left arrow).
++    4. **upload**       — Push dataset to hub on demand (corrections-only mode).
+     ESC (keyboard only) — Stop session.
+ 
+ Recording modes:
+@@ -101,6 +102,7 @@ class DAggerPhase(enum.Enum):
+ _DAGGER_TRANSITIONS: dict[tuple[DAggerPhase, str], DAggerPhase] = {
+     (DAggerPhase.AUTONOMOUS, "pause_resume"): DAggerPhase.PAUSED,
+     (DAggerPhase.PAUSED, "pause_resume"): DAggerPhase.AUTONOMOUS,
++    (DAggerPhase.PAUSED, "resume"): DAggerPhase.AUTONOMOUS,
+     (DAggerPhase.PAUSED, "correction"): DAggerPhase.CORRECTING,
+     (DAggerPhase.CORRECTING, "correction"): DAggerPhase.PAUSED,
+ }
+@@ -117,6 +119,7 @@ class DAggerEvents:
+         self._lock = Lock()
+         self._phase = DAggerPhase.AUTONOMOUS
+         self._pending_transition: str | None = None
++        self._pending_discard = False
+ 
+         # Session-level flags
+         self.stop_recording = Event()
+@@ -159,12 +162,35 @@ class DAggerEvents:
+             self._phase = new_phase
+             return old_phase, new_phase
+ 
++    def request_discard(self) -> None:
++        """Request discarding the current unsaved episode buffer."""
++        with self._lock:
++            self._pending_discard = True
++
++    def consume_discard(self) -> DAggerPhase | None:
++        """Consume a pending discard request (called from main loop).
++
++        Returns ``None`` if no discard was requested; otherwise transitions any
++        active phase (``CORRECTING`` or ``AUTONOMOUS``) to ``PAUSED``, clears
++        any pending transition, and returns the previous phase.
++        """
++        with self._lock:
++            if not self._pending_discard:
++                return None
++            self._pending_discard = False
++            old_phase = self._phase
++            if old_phase != DAggerPhase.PAUSED:
++                self._phase = DAggerPhase.PAUSED
++                self._pending_transition = None
++            return old_phase
++
+     def permits_autonomous_motion(self) -> bool:
+         """Do not resume a recording pause over a queued operator transition."""
+         with self._lock:
+             return (
+                 self._phase == DAggerPhase.AUTONOMOUS
+                 and self._pending_transition is None
++                and not self._pending_discard
+                 and not self.stop_recording.is_set()
+             )
+ 
+@@ -173,6 +199,7 @@ class DAggerEvents:
+         with self._lock:
+             self._phase = DAggerPhase.AUTONOMOUS
+             self._pending_transition = None
++            self._pending_discard = False
+         self.upload_requested.clear()
+ 
+ 
+@@ -182,7 +209,7 @@ class DAggerEvents:
+ 
+ 
+ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+-    """Initialise a keyboard listener for DAgger's 3 controls.
++    """Initialise a keyboard listener for DAgger's controls.
+ 
+     Backend selection (pynput on X11 / trusted-macOS / Windows, a terminal reader on
+     Wayland / headless TTY) is delegated to :func:`create_key_listener`. Returns the
+@@ -193,6 +220,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+         cfg.pause_resume: "pause_resume",
+         cfg.correction: "correction",
+     }
++    if cfg.resume:
++        key_to_event[cfg.resume] = "resume"
+ 
+     def dispatch(name: str) -> None:
+         """Apply a resolved key name to the DAgger events."""
+@@ -202,6 +231,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+             return
+         if name in key_to_event:
+             events.request_transition(key_to_event[name])
++        if cfg.discard and name == cfg.discard:
++            events.request_discard()
+         if name == cfg.upload:
+             events.upload_requested.set()
+ 
+@@ -209,13 +240,13 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+         dispatch,
+         controls_help=(
+             f"pause_resume='{cfg.pause_resume}', correction='{cfg.correction}', "
+-            f"upload='{cfg.upload}', ESC=stop"
++            f"discard='{cfg.discard}', resume='{cfg.resume}', upload='{cfg.upload}', ESC=stop"
+         ),
+     )
+ 
+ 
+ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread | None:
+-    """Initialise foot pedal listener with DAgger 3-pedal controls.
++    """Initialise foot pedal listener with DAgger pedal controls.
+ 
+     Returns the pedal listener thread (or ``None`` if evdev is unavailable).
+     """
+@@ -223,10 +254,14 @@ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread |
+         cfg.pause_resume: "pause_resume",
+         cfg.correction: "correction",
+     }
++    if cfg.resume:
++        code_to_event[cfg.resume] = "resume"
+ 
+     def on_press(code: str) -> None:
+         if code in code_to_event:
+             events.request_transition(code_to_event[code])
++        if cfg.discard and code == cfg.discard:
++            events.request_discard()
+         if code == cfg.upload:
+             events.upload_requested.set()
+ 
+@@ -265,10 +300,46 @@ class DAggerStrategy(RolloutStrategy):
          self._pending_push: Future[None] | None = None
          self._needs_push = Event()
          self._episode_lock = Lock()
@@ -335,7 +512,69 @@ index 59016ddd8..9808b732a 100644
          dataset_cfg = self._require_dataset_cfg(ctx.runtime.cfg)
          if self.config.num_episodes is None:
              self.config.num_episodes = dataset_cfg.num_episodes
-@@ -372,6 +408,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -343,6 +414,61 @@ class DAggerStrategy(RolloutStrategy):
+         )
+         logger.info("DAgger strategy teardown complete")
+ 
++    def _handle_discard(
++        self,
++        ctx: RolloutContext,
++        dataset,
++        engine: InferenceEngine,
++        interpolator: ActionInterpolator,
++        teleop: Teleoperator,
++        last_action: RobotAction | None,
++        timer: CycleTimer,
++        *,
++        continuous: bool,
++    ) -> tuple[bool, RobotAction | None]:
++        """Discard the current unsaved buffer, return to initial position, and pause.
++
++        Transitions ``CORRECTING`` or ``AUTONOMOUS`` to ``PAUSED`` without saving,
++        clears any buffered frames, moves the robot back to its startup/home
++        position, and leaves the loop in ``PAUSED`` for environment reset until
++        the operator presses ``resume`` (default: Right arrow).
++        """
++        old_phase = self._events.consume_discard()
++        if old_phase is None:
++            return False, last_action
++
++        if old_phase in (DAggerPhase.CORRECTING, DAggerPhase.AUTONOMOUS):
++            self._apply_transition(
++                old_phase,
++                DAggerPhase.PAUSED,
++                engine,
++                interpolator,
++                teleop,
++                ctx,
++                last_action,
++                timer,
++            )
++
++        if continuous or old_phase == DAggerPhase.CORRECTING or dataset.has_pending_frames():
++            with self._episode_lock:
++                dataset.clear_episode_buffer()
++
++        self.return_to_initial_position(ctx.hardware)
++        if ctx.hardware.initial_position is not None:
++            last_action = dict(ctx.hardware.initial_position)
++
++        play_sounds = ctx.runtime.cfg.play_sounds
++        label = "episode" if continuous else "correction"
++        logger.info(
++            "%s discarded & returned to initial position — reset environment and press '%s' to resume",
++            label.capitalize(),
++            self.config.keyboard.resume,
++        )
++        log_say("Reset the environment", play_sounds)
++        timer.log_episode_summary(f"discarded {label}")
++        timer.restart()
++        return True, last_action
++
+     # ------------------------------------------------------------------
+     # Continuous recording mode (record_autonomous=True)
+     # ------------------------------------------------------------------
+@@ -372,6 +498,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -345,7 +584,27 @@ index 59016ddd8..9808b732a 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -564,6 +603,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -391,6 +520,19 @@ class DAggerStrategy(RolloutStrategy):
+                         logger.info("Duration limit reached (%.0fs)", cfg.duration)
+                         break
+ 
++                    discarded, last_action = self._handle_discard(
++                        ctx,
++                        dataset,
++                        engine,
++                        interpolator,
++                        teleop,
++                        last_action,
++                        timer,
++                        continuous=True,
++                    )
++                    if discarded:
++                        episode_start = time.perf_counter()
++
+                     # Process transitions
+                     transition = events.consume_transition()
+                     if transition is not None:
+@@ -564,6 +706,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -355,7 +614,25 @@ index 59016ddd8..9808b732a 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -765,7 +807,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -585,6 +730,17 @@ class DAggerStrategy(RolloutStrategy):
+                         logger.info("Duration limit reached (%.0fs)", cfg.duration)
+                         break
+ 
++                    _, last_action = self._handle_discard(
++                        ctx,
++                        dataset,
++                        engine,
++                        interpolator,
++                        teleop,
++                        last_action,
++                        timer,
++                        continuous=False,
++                    )
++
+                     # Process transitions
+                     transition = events.consume_transition()
+                     if transition is not None:
+@@ -765,7 +921,9 @@ class DAggerStrategy(RolloutStrategy):
  
          elif old_phase == DAggerPhase.PAUSED and new_phase == DAggerPhase.CORRECTING:
              logger.info("Entering correction mode - human teleop control")
@@ -366,7 +643,7 @@ index 59016ddd8..9808b732a 100644
                  self.config.smooth_handover
                  and not teleop_supports_feedback(teleop)
                  and prev_action is not None
-@@ -782,10 +826,14 @@ class DAggerStrategy(RolloutStrategy):
+@@ -782,10 +940,14 @@ class DAggerStrategy(RolloutStrategy):
                  teleop.disable_torque()
  
          elif old_phase == DAggerPhase.CORRECTING and new_phase == DAggerPhase.PAUSED:
@@ -1181,10 +1458,58 @@ index 000000000..4b764ac9a
 +    teleop.get_action()
 +    assert teleop.misc_keys_queue.empty()
 diff --git a/tests/test_rollout.py b/tests/test_rollout.py
-index 09b042e39..bcf242b57 100644
+index 09b042e39..053596582 100644
 --- a/tests/test_rollout.py
 +++ b/tests/test_rollout.py
-@@ -1365,6 +1365,106 @@ def test_dagger_correction_frames_keep_the_cycle_cadence_and_are_tagged():
+@@ -934,12 +934,47 @@ def test_dagger_events_reset():
+     events = DAggerEvents()
+     events.request_transition("pause_resume")
+     events.consume_transition()  # -> PAUSED
++    events.request_discard()
+     events.upload_requested.set()
+     events.reset()
+     assert events.phase == DAggerPhase.AUTONOMOUS
++    assert events.consume_discard() is None
+     assert not events.upload_requested.is_set()
+ 
+ 
++def test_dagger_events_discard_during_correcting_transitions_to_paused():
++    from lerobot.rollout.strategies import DAggerEvents, DAggerPhase
++
++    events = DAggerEvents()
++    assert events.consume_discard() is None
++
++    events.request_transition("pause_resume")
++    events.consume_transition()  # -> PAUSED
++    events.request_transition("correction")
++    events.consume_transition()  # -> CORRECTING
++
++    events.request_transition("correction")  # queued transition should be cleared on discard
++    events.request_discard()
++    assert events.consume_discard() == DAggerPhase.CORRECTING
++    assert events.phase == DAggerPhase.PAUSED
++    assert events.consume_transition() is None
++
++    # Right arrow (resume) transitions PAUSED -> AUTONOMOUS
++    events.request_transition("resume")
++    assert events.consume_transition() == (DAggerPhase.PAUSED, DAggerPhase.AUTONOMOUS)
++    assert events.phase == DAggerPhase.AUTONOMOUS
++
++    # Discard from AUTONOMOUS transitions to PAUSED
++    events.request_discard()
++    assert events.consume_discard() == DAggerPhase.AUTONOMOUS
++    assert events.phase == DAggerPhase.PAUSED
++
++    # Discard when already PAUSED keeps phase PAUSED
++    events.request_discard()
++    assert events.consume_discard() == DAggerPhase.PAUSED
++    assert events.phase == DAggerPhase.PAUSED
++
++
+ # ---------------------------------------------------------------------------
+ # Context dataclass
+ # ---------------------------------------------------------------------------
+@@ -1365,6 +1400,221 @@ def test_dagger_correction_frames_keep_the_cycle_cadence_and_are_tagged():
      assert _recorded_actions(dataset) == [1.0, 42.0, 42.0, 42.0]
  
  
@@ -1270,6 +1595,121 @@ index 09b042e39..bcf242b57 100644
 +    tags = [call.args[0]["intervention"].item() for call in dataset.add_frame.call_args_list]
 +    assert tags == [False, False, True, True, True]
 +    assert _recorded_actions(dataset) == pytest.approx([1.0, 2.0, 2.0, 2.5, 3.25])
++
++
++def test_dagger_keyboard_left_arrow_requests_discard(monkeypatch):
++    from lerobot.rollout.configs import DAggerKeyboardConfig
++    from lerobot.rollout.strategies import DAggerEvents, DAggerPhase
++    from lerobot.rollout.strategies.dagger import _init_dagger_keyboard
++
++    captured = {}
++
++    def fake_create_key_listener(dispatch, controls_help=""):
++        captured["dispatch"] = dispatch
++        captured["controls_help"] = controls_help
++        return MagicMock()
++
++    monkeypatch.setattr("lerobot.rollout.strategies.dagger.create_key_listener", fake_create_key_listener)
++    events = DAggerEvents()
++    cfg = DAggerKeyboardConfig()
++    assert cfg.discard == "left"
++    assert cfg.resume == "right"
++
++    _init_dagger_keyboard(events, cfg)
++    captured["dispatch"]("left")
++    assert events.consume_discard() == DAggerPhase.AUTONOMOUS
++    assert events.phase == DAggerPhase.PAUSED
++
++    captured["dispatch"]("right")
++    assert events.consume_transition() == (DAggerPhase.PAUSED, DAggerPhase.AUTONOMOUS)
++
++
++def test_dagger_corrections_only_discard_clears_buffer_and_pauses(monkeypatch):
++    from lerobot.rollout import DAggerStrategyConfig
++    from lerobot.rollout.strategies import DAggerPhase, DAggerStrategy
++    from lerobot.utils.action_interpolator import ActionInterpolator
++
++    strategy = DAggerStrategy(
++        DAggerStrategyConfig(record_autonomous=False, num_episodes=1, smooth_handover=False)
++    )
++    return_home_mock = MagicMock(return_value=True)
++    monkeypatch.setattr(strategy, "return_to_initial_position", return_home_mock)
++
++    # Ticks:
++    # 1: AUTONOMOUS -> request pause_resume
++    # 2: PAUSED -> request correction
++    # 3: CORRECTING (frame recorded)
++    # 4: CORRECTING (frame recorded) -> request discard (Left arrow)
++    # 5: discard runs -> PAUSED, buffer cleared, return_to_initial_position called; request resume (Right arrow)
++    # 6: AUTONOMOUS -> request pause_resume
++    # 7: PAUSED -> request correction
++    # 8: CORRECTING (frame recorded) -> request correction (stop & save)
++    # 9: PAUSED -> save_episode() called once, recorded == 1 -> loop exits
++    def on_tick(n):
++        if n == 1:
++            strategy._events.request_transition("pause_resume")
++        elif n == 2:
++            strategy._events.request_transition("correction")
++        elif n == 4:
++            strategy._events.request_discard()
++        elif n == 5:
++            strategy._events.request_transition("resume")
++        elif n == 6:
++            strategy._events.request_transition("pause_resume")
++        elif n == 7:
++            strategy._events.request_transition("correction")
++        elif n == 8:
++            strategy._events.request_transition("correction")
++
++    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=12, on_tick=on_tick)
++    ctx.hardware.initial_position = {"m.pos": 0.0}
++    teleop_values = iter([10.0, 11.0, 20.0])
++    ctx.hardware.teleop.get_action.side_effect = lambda: {"m.pos": next(teleop_values)}
++    # Simulate finally's save_episode() raising on empty buffer after normal save.
++    dataset.save_episode.side_effect = [None, RuntimeError("empty buffer")]
++    strategy._engine = ctx.policy.inference
++    strategy._interpolator = ActionInterpolator(multiplier=1)
++
++    strategy._run_corrections_only(ctx)
++
++    assert strategy._events.phase == DAggerPhase.PAUSED
++    return_home_mock.assert_called_once_with(ctx.hardware)
++    dataset.clear_episode_buffer.assert_called_once_with()
++    assert dataset.save_episode.call_count == 2  # 1 real save + 1 empty-buffer finally attempt
++    assert _recorded_actions(dataset) == [10.0, 11.0, 20.0]
++
++
++def test_dagger_continuous_discard_clears_buffer_and_pauses(monkeypatch):
++    from lerobot.rollout import DAggerStrategyConfig
++    from lerobot.rollout.strategies import DAggerPhase, DAggerStrategy
++    from lerobot.utils.action_interpolator import ActionInterpolator
++
++    strategy = DAggerStrategy(
++        DAggerStrategyConfig(record_autonomous=True, num_episodes=1, smooth_handover=False)
++    )
++    return_home_mock = MagicMock(return_value=True)
++    monkeypatch.setattr(strategy, "return_to_initial_position", return_home_mock)
++
++    def on_tick(n):
++        if n == 2:
++            strategy._events.request_transition("pause_resume")
++        elif n == 3:
++            strategy._events.request_transition("correction")
++        elif n == 5:
++            strategy._events.request_discard()
++
++    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=6, on_tick=on_tick)
++    ctx.hardware.initial_position = {"m.pos": 0.0}
++    ctx.hardware.teleop.get_action.return_value = {"m.pos": 42.0}
++    strategy._engine = ctx.policy.inference
++    strategy._interpolator = ActionInterpolator(multiplier=1)
++    strategy._episode_duration_s = 1e9
++
++    strategy._run_continuous(ctx)
++
++    assert strategy._events.phase == DAggerPhase.PAUSED
++    return_home_mock.assert_called_once_with(ctx.hardware)
++    dataset.clear_episode_buffer.assert_called_once_with()
 +
 +
 +def test_resolve_robot_processors_wires_robot_teleop_adapter():

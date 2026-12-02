@@ -543,6 +543,7 @@ def run_one_trial(trial_id: int, planner: mp.RobotArmPlanner, cal: dict[str, Any
         command_timeout=3.0,
         gripper_mode="move",
         gripper_speed=0.06,
+        cameras={},
     )
     robot = FrankaRobot(cfg)
     armed = False

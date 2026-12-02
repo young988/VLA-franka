@@ -140,6 +140,7 @@ def main() -> None:
         command_timeout=2.5,
         gripper_mode="move",
         gripper_speed=0.09,
+        cameras={},
     )
     pts_base = list(BASE_P0_P4)
     pts_uv = list(UV_P0_P4)
