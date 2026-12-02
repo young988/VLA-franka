@@ -1,0 +1,151 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.550
+ACT | train 050 | episode 00 | success | 8x
+
+00:00:01.550 --> 00:00:03.688
+ACT | train 050 | episode 01 | success | 8x
+
+00:00:03.688 --> 00:00:05.458
+ACT | train 050 | episode 02 | failure | 8x
+
+00:00:05.458 --> 00:00:06.275
+ACT | train 050 | episode 03 | failure | 8x
+
+00:00:06.275 --> 00:00:08.200
+ACT | train 050 | episode 04 | failure | 8x
+
+00:00:08.200 --> 00:00:09.408
+ACT | train 050 | episode 05 | failure | 8x
+
+00:00:09.408 --> 00:00:10.142
+ACT | train 050 | episode 06 | failure | 8x
+
+00:00:10.142 --> 00:00:10.796
+ACT | train 050 | episode 07 | failure | 8x
+
+00:00:10.796 --> 00:00:12.467
+ACT | train 050 | episode 08 | success | 8x
+
+00:00:12.467 --> 00:00:13.258
+ACT | train 050 | episode 09 | failure | 8x
+
+00:00:13.258 --> 00:00:13.983
+ACT | train 050 | episode 10 | failure | 8x
+
+00:00:13.983 --> 00:00:15.812
+ACT | train 050 | episode 11 | success | 8x
+
+00:00:15.812 --> 00:00:16.542
+ACT | train 050 | episode 12 | failure | 8x
+
+00:00:16.542 --> 00:00:17.254
+ACT | train 050 | episode 13 | failure | 8x
+
+00:00:17.254 --> 00:00:17.967
+ACT | train 050 | episode 14 | failure | 8x
+
+00:00:17.967 --> 00:00:18.758
+ACT | train 050 | episode 15 | failure | 8x
+
+00:00:18.758 --> 00:00:19.887
+ACT | train 050 | episode 16 | failure | 8x
+
+00:00:19.887 --> 00:00:20.608
+ACT | train 050 | episode 17 | failure | 8x
+
+00:00:20.608 --> 00:00:21.312
+ACT | train 050 | episode 18 | failure | 8x
+
+00:00:21.312 --> 00:00:23.329
+ACT | train 050 | episode 19 | failure | 8x
+
+00:00:23.329 --> 00:00:24.075
+ACT | train 050 | episode 20 | failure | 8x
+
+00:00:24.075 --> 00:00:25.542
+ACT | train 050 | episode 21 | success | 8x
+
+00:00:25.542 --> 00:00:26.996
+ACT | train 050 | episode 22 | success | 8x
+
+00:00:26.996 --> 00:00:27.708
+ACT | train 050 | episode 23 | failure | 8x
+
+00:00:27.708 --> 00:00:29.429
+ACT | train 050 | episode 24 | failure | 8x
+
+00:00:29.429 --> 00:00:31.225
+ACT | train 050 | episode 25 | uncertain | 8x
+
+00:00:31.225 --> 00:00:31.975
+ACT | train 050 | episode 26 | failure | 8x
+
+00:00:31.975 --> 00:00:33.617
+ACT | train 050 | episode 27 | failure | 8x
+
+00:00:33.617 --> 00:00:34.925
+ACT | train 050 | episode 28 | failure | 8x
+
+00:00:34.925 --> 00:00:36.579
+ACT | train 050 | episode 29 | success | 8x
+
+00:00:36.579 --> 00:00:37.337
+ACT | train 050 | episode 30 | failure | 8x
+
+00:00:37.337 --> 00:00:38.542
+ACT | train 050 | episode 31 | failure | 8x
+
+00:00:38.542 --> 00:00:40.204
+ACT | train 050 | episode 32 | success | 8x
+
+00:00:40.204 --> 00:00:41.021
+ACT | train 050 | episode 33 | failure | 8x
+
+00:00:41.021 --> 00:00:42.575
+ACT | train 050 | episode 34 | success | 8x
+
+00:00:42.575 --> 00:00:43.225
+ACT | train 050 | episode 35 | failure | 8x
+
+00:00:43.225 --> 00:00:44.050
+ACT | train 050 | episode 36 | failure | 8x
+
+00:00:44.050 --> 00:00:45.588
+ACT | train 050 | episode 37 | success | 8x
+
+00:00:45.588 --> 00:00:47.083
+ACT | train 050 | episode 38 | success | 8x
+
+00:00:47.083 --> 00:00:47.792
+ACT | train 050 | episode 39 | failure | 8x
+
+00:00:47.792 --> 00:00:49.387
+ACT | train 050 | episode 40 | success | 8x
+
+00:00:49.387 --> 00:00:50.129
+ACT | train 050 | episode 41 | failure | 8x
+
+00:00:50.129 --> 00:00:51.667
+ACT | train 050 | episode 42 | success | 8x
+
+00:00:51.667 --> 00:00:53.446
+ACT | train 050 | episode 43 | failure | 8x
+
+00:00:53.446 --> 00:00:54.708
+ACT | train 050 | episode 44 | failure | 8x
+
+00:00:54.708 --> 00:00:55.867
+ACT | train 050 | episode 45 | failure | 8x
+
+00:00:55.867 --> 00:00:57.488
+ACT | train 050 | episode 46 | success | 8x
+
+00:00:57.488 --> 00:00:58.254
+ACT | train 050 | episode 47 | failure | 8x
+
+00:00:58.254 --> 00:00:59.912
+ACT | train 050 | episode 48 | success | 8x
+
+00:00:59.912 --> 00:01:01.729
+ACT | train 050 | episode 49 | failure | 8x
