@@ -1,0 +1,151 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.412
+ACT | train 100 | episode 00 | success | 8x
+
+00:00:02.412 --> 00:00:04.696
+ACT | train 100 | episode 01 | failure | 8x
+
+00:00:04.696 --> 00:00:05.879
+ACT | train 100 | episode 02 | failure | 8x
+
+00:00:05.879 --> 00:00:09.129
+ACT | train 100 | episode 03 | success | 8x
+
+00:00:09.129 --> 00:00:11.150
+ACT | train 100 | episode 04 | success | 8x
+
+00:00:11.150 --> 00:00:12.938
+ACT | train 100 | episode 05 | failure | 8x
+
+00:00:12.938 --> 00:00:14.425
+ACT | train 100 | episode 06 | failure | 8x
+
+00:00:14.425 --> 00:00:15.275
+ACT | train 100 | episode 07 | failure | 8x
+
+00:00:15.275 --> 00:00:16.708
+ACT | train 100 | episode 08 | failure | 8x
+
+00:00:16.708 --> 00:00:19.192
+ACT | train 100 | episode 09 | success | 8x
+
+00:00:19.192 --> 00:00:21.225
+ACT | train 100 | episode 10 | success | 8x
+
+00:00:21.225 --> 00:00:22.300
+ACT | train 100 | episode 11 | failure | 8x
+
+00:00:22.300 --> 00:00:23.304
+ACT | train 100 | episode 12 | failure | 8x
+
+00:00:23.304 --> 00:00:25.196
+ACT | train 100 | episode 13 | success | 8x
+
+00:00:25.196 --> 00:00:26.254
+ACT | train 100 | episode 14 | failure | 8x
+
+00:00:26.254 --> 00:00:28.567
+ACT | train 100 | episode 15 | success | 8x
+
+00:00:28.567 --> 00:00:29.454
+ACT | train 100 | episode 16 | failure | 8x
+
+00:00:29.454 --> 00:00:31.425
+ACT | train 100 | episode 17 | failure | 8x
+
+00:00:31.425 --> 00:00:32.508
+ACT | train 100 | episode 18 | failure | 8x
+
+00:00:32.508 --> 00:00:34.354
+ACT | train 100 | episode 19 | success | 8x
+
+00:00:34.354 --> 00:00:36.267
+ACT | train 100 | episode 20 | success | 8x
+
+00:00:36.267 --> 00:00:37.279
+ACT | train 100 | episode 21 | failure | 8x
+
+00:00:37.279 --> 00:00:41.879
+ACT | train 100 | episode 22 | failure | 8x
+
+00:00:41.879 --> 00:00:44.067
+ACT | train 100 | episode 23 | failure | 8x
+
+00:00:44.067 --> 00:00:45.996
+ACT | train 100 | episode 24 | success | 8x
+
+00:00:45.996 --> 00:00:47.117
+ACT | train 100 | episode 25 | failure | 8x
+
+00:00:47.117 --> 00:00:49.054
+ACT | train 100 | episode 26 | success | 8x
+
+00:00:49.054 --> 00:00:50.025
+ACT | train 100 | episode 27 | failure | 8x
+
+00:00:50.025 --> 00:00:51.729
+ACT | train 100 | episode 28 | failure | 8x
+
+00:00:51.729 --> 00:00:53.988
+ACT | train 100 | episode 29 | success | 8x
+
+00:00:53.988 --> 00:00:55.475
+ACT | train 100 | episode 30 | failure | 8x
+
+00:00:55.475 --> 00:00:57.625
+ACT | train 100 | episode 31 | failure | 8x
+
+00:00:57.625 --> 00:00:58.679
+ACT | train 100 | episode 32 | failure | 8x
+
+00:00:58.679 --> 00:01:00.667
+ACT | train 100 | episode 33 | success | 8x
+
+00:01:00.667 --> 00:01:01.571
+ACT | train 100 | episode 34 | failure | 8x
+
+00:01:01.571 --> 00:01:03.475
+ACT | train 100 | episode 35 | success | 8x
+
+00:01:03.475 --> 00:01:06.204
+ACT | train 100 | episode 36 | failure | 8x
+
+00:01:06.204 --> 00:01:08.829
+ACT | train 100 | episode 37 | success | 8x
+
+00:01:08.829 --> 00:01:10.396
+ACT | train 100 | episode 38 | failure | 8x
+
+00:01:10.396 --> 00:01:11.258
+ACT | train 100 | episode 39 | failure | 8x
+
+00:01:11.258 --> 00:01:12.125
+ACT | train 100 | episode 40 | failure | 8x
+
+00:01:12.125 --> 00:01:14.212
+ACT | train 100 | episode 41 | failure | 8x
+
+00:01:14.212 --> 00:01:15.175
+ACT | train 100 | episode 42 | failure | 8x
+
+00:01:15.175 --> 00:01:16.158
+ACT | train 100 | episode 43 | failure | 8x
+
+00:01:16.158 --> 00:01:18.721
+ACT | train 100 | episode 44 | failure | 8x
+
+00:01:18.721 --> 00:01:19.779
+ACT | train 100 | episode 45 | failure | 8x
+
+00:01:19.779 --> 00:01:21.717
+ACT | train 100 | episode 46 | success | 8x
+
+00:01:21.717 --> 00:01:24.121
+ACT | train 100 | episode 47 | failure | 8x
+
+00:01:24.121 --> 00:01:25.946
+ACT | train 100 | episode 48 | failure | 8x
+
+00:01:25.946 --> 00:01:28.371
+ACT | train 100 | episode 49 | failure | 8x
