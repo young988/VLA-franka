@@ -1,0 +1,151 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.383
+ACT | train 150 | episode 00 | failure | 8x
+
+00:00:01.383 --> 00:00:03.225
+ACT | train 150 | episode 01 | success | 8x
+
+00:00:03.225 --> 00:00:04.238
+ACT | train 150 | episode 02 | failure | 8x
+
+00:00:04.238 --> 00:00:05.446
+ACT | train 150 | episode 03 | failure | 8x
+
+00:00:05.446 --> 00:00:06.538
+ACT | train 150 | episode 04 | failure | 8x
+
+00:00:06.538 --> 00:00:08.567
+ACT | train 150 | episode 05 | success | 8x
+
+00:00:08.567 --> 00:00:10.325
+ACT | train 150 | episode 06 | success | 8x
+
+00:00:10.325 --> 00:00:11.496
+ACT | train 150 | episode 07 | failure | 8x
+
+00:00:11.496 --> 00:00:13.333
+ACT | train 150 | episode 08 | success | 8x
+
+00:00:13.333 --> 00:00:14.954
+ACT | train 150 | episode 09 | success | 8x
+
+00:00:14.954 --> 00:00:15.800
+ACT | train 150 | episode 10 | failure | 8x
+
+00:00:15.800 --> 00:00:16.812
+ACT | train 150 | episode 11 | failure | 8x
+
+00:00:16.812 --> 00:00:17.850
+ACT | train 150 | episode 12 | failure | 8x
+
+00:00:17.850 --> 00:00:19.725
+ACT | train 150 | episode 13 | failure | 8x
+
+00:00:19.725 --> 00:00:21.683
+ACT | train 150 | episode 14 | success | 8x
+
+00:00:21.683 --> 00:00:22.617
+ACT | train 150 | episode 15 | failure | 8x
+
+00:00:22.617 --> 00:00:23.646
+ACT | train 150 | episode 16 | failure | 8x
+
+00:00:23.646 --> 00:00:24.125
+ACT | train 150 | episode 17 | failure | 8x
+
+00:00:24.125 --> 00:00:25.200
+ACT | train 150 | episode 18 | failure | 8x
+
+00:00:25.200 --> 00:00:27.275
+ACT | train 150 | episode 19 | success | 8x
+
+00:00:27.275 --> 00:00:28.167
+ACT | train 150 | episode 20 | failure | 8x
+
+00:00:28.167 --> 00:00:29.000
+ACT | train 150 | episode 21 | failure | 8x
+
+00:00:29.000 --> 00:00:29.471
+ACT | train 150 | episode 22 | failure | 8x
+
+00:00:29.471 --> 00:00:31.388
+ACT | train 150 | episode 23 | success | 8x
+
+00:00:31.388 --> 00:00:32.275
+ACT | train 150 | episode 24 | failure | 8x
+
+00:00:32.275 --> 00:00:33.200
+ACT | train 150 | episode 25 | failure | 8x
+
+00:00:33.200 --> 00:00:34.029
+ACT | train 150 | episode 26 | failure | 8x
+
+00:00:34.029 --> 00:00:34.979
+ACT | train 150 | episode 27 | failure | 8x
+
+00:00:34.979 --> 00:00:35.854
+ACT | train 150 | episode 28 | failure | 8x
+
+00:00:35.854 --> 00:00:37.571
+ACT | train 150 | episode 29 | success | 8x
+
+00:00:37.571 --> 00:00:39.258
+ACT | train 150 | episode 30 | success | 8x
+
+00:00:39.258 --> 00:00:40.133
+ACT | train 150 | episode 31 | failure | 8x
+
+00:00:40.133 --> 00:00:41.038
+ACT | train 150 | episode 32 | failure | 8x
+
+00:00:41.038 --> 00:00:42.317
+ACT | train 150 | episode 33 | failure | 8x
+
+00:00:42.317 --> 00:00:43.367
+ACT | train 150 | episode 34 | failure | 8x
+
+00:00:43.367 --> 00:00:44.154
+ACT | train 150 | episode 35 | failure | 8x
+
+00:00:44.154 --> 00:00:45.146
+ACT | train 150 | episode 36 | failure | 8x
+
+00:00:45.146 --> 00:00:46.046
+ACT | train 150 | episode 37 | failure | 8x
+
+00:00:46.046 --> 00:00:46.975
+ACT | train 150 | episode 38 | failure | 8x
+
+00:00:46.975 --> 00:00:47.996
+ACT | train 150 | episode 39 | failure | 8x
+
+00:00:47.996 --> 00:00:49.842
+ACT | train 150 | episode 40 | success | 8x
+
+00:00:49.842 --> 00:00:50.767
+ACT | train 150 | episode 41 | failure | 8x
+
+00:00:50.767 --> 00:00:51.771
+ACT | train 150 | episode 42 | failure | 8x
+
+00:00:51.771 --> 00:00:52.629
+ACT | train 150 | episode 43 | failure | 8x
+
+00:00:52.629 --> 00:00:53.442
+ACT | train 150 | episode 44 | failure | 8x
+
+00:00:53.442 --> 00:00:54.233
+ACT | train 150 | episode 45 | failure | 8x
+
+00:00:54.233 --> 00:00:55.912
+ACT | train 150 | episode 46 | success | 8x
+
+00:00:55.912 --> 00:00:56.638
+ACT | train 150 | episode 47 | failure | 8x
+
+00:00:56.638 --> 00:00:57.450
+ACT | train 150 | episode 48 | failure | 8x
+
+00:00:57.450 --> 00:00:58.404
+ACT | train 150 | episode 49 | failure | 8x

@@ -1,0 +1,151 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:00.867
+ACT150 + DAgger R1 | EP 00 | failure | 8x
+
+00:00:00.867 --> 00:00:01.392
+ACT150 + DAgger R1 | EP 01 | failure | 8x
+
+00:00:01.392 --> 00:00:02.000
+ACT150 + DAgger R1 | EP 02 | failure | 8x
+
+00:00:02.000 --> 00:00:02.650
+ACT150 + DAgger R1 | EP 03 | failure | 8x
+
+00:00:02.650 --> 00:00:04.404
+ACT150 + DAgger R1 | EP 04 | success | 8x
+
+00:00:04.404 --> 00:00:05.846
+ACT150 + DAgger R1 | EP 05 | success | 8x
+
+00:00:05.846 --> 00:00:07.450
+ACT150 + DAgger R1 | EP 06 | success | 8x
+
+00:00:07.450 --> 00:00:09.183
+ACT150 + DAgger R1 | EP 07 | success | 8x
+
+00:00:09.183 --> 00:00:10.754
+ACT150 + DAgger R1 | EP 08 | success | 8x
+
+00:00:10.754 --> 00:00:12.446
+ACT150 + DAgger R1 | EP 09 | success | 8x
+
+00:00:12.446 --> 00:00:12.987
+ACT150 + DAgger R1 | EP 10 | failure | 8x
+
+00:00:12.987 --> 00:00:13.846
+ACT150 + DAgger R1 | EP 11 | failure | 8x
+
+00:00:13.846 --> 00:00:15.429
+ACT150 + DAgger R1 | EP 12 | success | 8x
+
+00:00:15.429 --> 00:00:17.221
+ACT150 + DAgger R1 | EP 13 | success | 8x
+
+00:00:17.221 --> 00:00:17.950
+ACT150 + DAgger R1 | EP 14 | failure | 8x
+
+00:00:17.950 --> 00:00:18.450
+ACT150 + DAgger R1 | EP 15 | failure | 8x
+
+00:00:18.450 --> 00:00:20.183
+ACT150 + DAgger R1 | EP 16 | success | 8x
+
+00:00:20.183 --> 00:00:21.762
+ACT150 + DAgger R1 | EP 17 | success | 8x
+
+00:00:21.762 --> 00:00:23.458
+ACT150 + DAgger R1 | EP 18 | success | 8x
+
+00:00:23.458 --> 00:00:25.092
+ACT150 + DAgger R1 | EP 19 | success | 8x
+
+00:00:25.092 --> 00:00:26.808
+ACT150 + DAgger R1 | EP 20 | success | 8x
+
+00:00:26.808 --> 00:00:28.454
+ACT150 + DAgger R1 | EP 21 | success | 8x
+
+00:00:28.454 --> 00:00:30.092
+ACT150 + DAgger R1 | EP 22 | success | 8x
+
+00:00:30.092 --> 00:00:30.467
+ACT150 + DAgger R1 | EP 23 | failure | 8x
+
+00:00:30.467 --> 00:00:32.758
+ACT150 + DAgger R1 | EP 24 | success | 8x
+
+00:00:32.758 --> 00:00:33.708
+ACT150 + DAgger R1 | EP 25 | failure | 8x
+
+00:00:33.708 --> 00:00:35.596
+ACT150 + DAgger R1 | EP 26 | success | 8x
+
+00:00:35.596 --> 00:00:36.625
+ACT150 + DAgger R1 | EP 27 | failure | 8x
+
+00:00:36.625 --> 00:00:38.504
+ACT150 + DAgger R1 | EP 28 | success | 8x
+
+00:00:38.504 --> 00:00:40.342
+ACT150 + DAgger R1 | EP 29 | success | 8x
+
+00:00:40.342 --> 00:00:42.271
+ACT150 + DAgger R1 | EP 30 | failure | 8x
+
+00:00:42.271 --> 00:00:43.954
+ACT150 + DAgger R1 | EP 31 | failure | 8x
+
+00:00:43.954 --> 00:00:45.796
+ACT150 + DAgger R1 | EP 32 | success | 8x
+
+00:00:45.796 --> 00:00:46.800
+ACT150 + DAgger R1 | EP 33 | failure | 8x
+
+00:00:46.800 --> 00:00:48.867
+ACT150 + DAgger R1 | EP 34 | success | 8x
+
+00:00:48.867 --> 00:00:50.325
+ACT150 + DAgger R1 | EP 35 | failure | 8x
+
+00:00:50.325 --> 00:00:50.925
+ACT150 + DAgger R1 | EP 36 | failure | 8x
+
+00:00:50.925 --> 00:00:52.929
+ACT150 + DAgger R1 | EP 37 | success | 8x
+
+00:00:52.929 --> 00:00:53.971
+ACT150 + DAgger R1 | EP 38 | failure | 8x
+
+00:00:53.971 --> 00:00:55.788
+ACT150 + DAgger R1 | EP 39 | success | 8x
+
+00:00:55.788 --> 00:00:57.471
+ACT150 + DAgger R1 | EP 40 | failure | 8x
+
+00:00:57.471 --> 00:00:58.496
+ACT150 + DAgger R1 | EP 41 | failure | 8x
+
+00:00:58.496 --> 00:00:59.396
+ACT150 + DAgger R1 | EP 42 | failure | 8x
+
+00:00:59.396 --> 00:01:01.675
+ACT150 + DAgger R1 | EP 43 | success | 8x
+
+00:01:01.675 --> 00:01:03.300
+ACT150 + DAgger R1 | EP 44 | failure | 8x
+
+00:01:03.300 --> 00:01:04.313
+ACT150 + DAgger R1 | EP 45 | failure | 8x
+
+00:01:04.313 --> 00:01:05.363
+ACT150 + DAgger R1 | EP 46 | failure | 8x
+
+00:01:05.363 --> 00:01:07.308
+ACT150 + DAgger R1 | EP 47 | failure | 8x
+
+00:01:07.308 --> 00:01:08.204
+ACT150 + DAgger R1 | EP 48 | failure | 8x
+
+00:01:08.204 --> 00:01:10.300
+ACT150 + DAgger R1 | EP 49 | success | 8x
