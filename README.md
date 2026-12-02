@@ -5,10 +5,38 @@
 [![pylibfranka 0.21.3](https://img.shields.io/badge/pylibfranka-0.21.3-orange.svg)](https://github.com/frankarobotics/libfranka)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-本仓库用于记录在 **Franka Research 3 (FR3)** 机械臂上复现 **VLA（Vision-Language-Action）**、模仿学习、机器人强化学习及具身 Agent 等算法的工程与实验过程。  
+本仓库用于记录在 **Franka Research 3 (FR3)** 机械臂上复现 **VLA（Vision-Language-Action）**、模仿学习、机器人强化学习等算法的工程与实验过程。  
 硬件平台由 **FR3 机械臂 + Franka Hand 夹爪 + U-Arm 遥操作主臂 + 双目 Intel RealSense D435i** 组成，基于 **LeRobot 0.7.1** 与 **pylibfranka (`>=0.21.3`)** 构建统一的硬件控制、遥操数采、仿真验证与模型训练/部署流程。
 
-核心功能包包括：`lerobot_robot_franka`（FR3 机械臂与相机接入插件）、`lerobot_teleoperator_uarm`（U-Arm 主臂遥操插件）、`fr3_table_sim`（单臂工作台 MuJoCo 仿真、外参标定与真机评测脚本），以及 `patches/`（LeRobot 0.7.1 框架适配补丁）。
+---
+
+## Rollout 测评
+
+| 方法 | 训练轨迹数 | 成功 / 评测回合 | 视频初评成功率 | 8× 视频预览 |
+|---|---:|---:|---:|---|
+| ACT | 50 | 15/50 | 30.0%–32.0% | <a href="docs/media/rollouts/act_ep050_8x.mp4"><img src="docs/media/rollouts/act_ep050_preview.gif" alt="ACT 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_8x.mp4) |
+| ACT · DAgger R1 | 50 + 21 条纠正 | 11/50 | 22.0% | <a href="docs/media/rollouts/act_ep050_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r1_preview.gif" alt="ACT 50 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r1_8x.mp4) |
+| ACT · DAgger R2 | 50 + 21（R1）+ 19（R2）条纠正 | 23/50 | 46.0% | <a href="docs/media/rollouts/act_ep050_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r2_preview.gif" alt="ACT 50 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r2_8x.mp4) |
+| ACT | 100 | 16/50 | 32.0% | <a href="docs/media/rollouts/act_ep100_8x.mp4"><img src="docs/media/rollouts/act_ep100_preview.gif" alt="ACT 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_8x.mp4) |
+| ACT · DAgger R1 | 100 + 21 条纠正 | 25/50 | 50.0% | <a href="docs/media/rollouts/act_ep100_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r1_preview.gif" alt="ACT 100 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r1_8x.mp4) |
+| ACT · DAgger R2 | 100 + 21（R1）+ 19（R2）条纠正 | 23/50 | 46.0% | <a href="docs/media/rollouts/act_ep100_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r2_preview.gif" alt="ACT 100 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r2_8x.mp4) |
+| ACT | 150 | 12/50 | 24.0% | <a href="docs/media/rollouts/act_ep150_8x.mp4"><img src="docs/media/rollouts/act_ep150_preview.gif" alt="ACT 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_8x.mp4) |
+| ACT · DAgger R1 | 150 + 21 条纠正 | 25/50 | 50.0% | <a href="docs/media/rollouts/act_ep150_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r1_preview.gif" alt="ACT 150 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r1_8x.mp4) |
+| ACT · DAgger R2 | 150 + 21（R1）+ 19（R2）条纠正 | 43/50 | 86.0% | <a href="docs/media/rollouts/act_ep150_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r2_preview.gif" alt="ACT 150 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r2_8x.mp4) |
+| SmolVLA · Expert-only | 50 | 14/50 | 28.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep050_preview.gif" alt="SmolVLA Expert-only 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4) |
+| SmolVLA · Expert-only | 100 | 20/50 | 40.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep100_preview.gif" alt="SmolVLA Expert-only 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4) |
+| SmolVLA · Expert-only | 150 | 13/50 | 26.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep150_preview.gif" alt="SmolVLA Expert-only 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4) |
+| SmolVLA · Full fine-tuning | 50 | 30/50 | 60.0% | <a href="docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep050_preview.gif" alt="SmolVLA Full fine-tuning 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4) |
+| SmolVLA · Full fine-tuning | 100 | 33/50 | 66.0% | <a href="docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep100_preview.gif" alt="SmolVLA Full fine-tuning 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4) |
+| SmolVLA · Full fine-tuning | 150 | — | — | 待补充 |
+| SmolVLA · LoRA | 50 | — | — | 待补充 |
+| SmolVLA · LoRA | 100 | — | — | 待补充 |
+| SmolVLA · LoRA | 150 | — | — | 待补充 |
+| π0 · Full fine-tuning | 50 | — | — | 待补充 |
+| π0 · Full fine-tuning | 100 | — | — | 待补充 |
+| π0 · Full fine-tuning | 150 | — | — | 待补充 |
+
+**结论**：和dream machine的微调报告基本一致，SmolVLA全量微调效果最好，expert_only定位精度很差，基本没有正确运动趋势，但是二者生成的动作和示范数据都很像。ACT主要失败形式是末端无法对准，导致成功率没有因为数据量提升而上去，但是再加入HG-dagger后效果有很大提升，基本上再第二轮的时候都学会了对齐抓准，从第二轮dagger开始，基本都是运动轨迹不对导致的失败。
 
 ---
 
@@ -278,27 +306,6 @@ lerobot-record \
 
 ### 4. 模型训练（`train`）
 
-- **SmolVLA 全量微调**（详见 [scripts/train_smolvla_red_cube.sh](scripts/train_smolvla_red_cube.sh)）：
-
-```bash
-lerobot-train \
-  --dataset.repo_id=local/franka_red_cube \
-  --dataset.root=/home/young/VLA/dataset/franka/pick_place/red_cube \
-  --policy.path=lerobot/smolvla_base \
-  --policy.empty_cameras=1 \
-  --policy.use_amp=true \
-  --policy.push_to_hub=false \
-  --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' \
-  --output_dir=/home/young/VLA/outputs/train/smolvla_red_cube \
-  --job_name=smolvla_red_cube \
-  --batch_size=8 \
-  --num_workers=4 \
-  --steps=5000 \
-  --log_freq=50 \
-  --save_checkpoint=true \
-  --save_freq=1000
-```
-
 - **SmolVLA LoRA 微调**（详见 [scripts/train_smolvla_red_cube_lora.sh](scripts/train_smolvla_red_cube_lora.sh)）：
 
 ```bash
@@ -328,40 +335,42 @@ lerobot-train \
 
 ```bash
 lerobot-train \
-  --dataset.repo_id=local/franka_red_cube \
-  --dataset.root=/home/young/VLA/dataset/franka/pick_place/red_cube \
+  --dataset.repo_id=local/franka_tape \
+  --dataset.root=/home/young/VLA/dataset/franka/pick_place/tape \
   --policy.type=act \
   --policy.push_to_hub=false \
-  --output_dir=/home/young/VLA/outputs/train/act_red_cube_dual \
-  --job_name=act_red_cube_dual
+  --output_dir=/home/young/VLA/outputs/train/act_tape \
+  --job_name=act_tape \
+  --steps=20000 \
+  --save_freq=10000 \
+  --trackio.enable=true
+
 ```
 
 ### 5. 模型推理部署（`rollout`）
+
+FR3 rollout、U-Arm 遥操作和录制共用 `FrankaRobotConfig` 的默认 J1–J7 关节刚度 `[600, 600, 600, 600, 250, 150, 50] N·m/rad`。阻尼由 FR3 内置控制器确定。可通过 `--robot.joint_impedance` 传入七轴刚度覆盖此默认值。
+
+三个入口也共用碰撞阈值。关节力矩七轴各 `100 N·m`，末端平移三轴各 `100 N`、旋转三轴各 `100 N·m`。
+
+实时模式的命令轨迹默认使用 `1.0 rad/s²` 的逐关节加速度上限。可通过 `--robot.maximum_joint_acceleration` 覆盖，或在 JSON 的 `robot` 对象内设置 `maximum_joint_acceleration`。上面的 U-Arm 遥操作与录制配置均使用 `4.0 rad/s²`。
+
+默认 J1–J7 关节速度上限为 `[0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8] rad/s`，可通过 `--robot.maximum_joint_velocities` 覆盖。上面的 U-Arm 遥操作与录制配置使用 FR3 标称速度上限。
+
+`--robot.type=franka` 会加载工作台默认配置，包括 FR3 地址 `172.16.0.2`、实时控制、夹爪以及 `front` 和 `wrist` 两路 `640×480 @ 30 FPS` 的 RealSense RGB 图像。
+
 - **ACT 真机部署**：
 
 ```bash
 lerobot-rollout \
   --strategy.type=episodic \
-  --policy.path=/home/young/VLA/outputs/train/act_pick_place_plastic_bottle/checkpoints/050000/pretrained_model \
+  --policy.path=/home/young/VLA/outputs/train/act_ep050_dagger_r2/pretrained_model \
   --robot.type=franka \
-  --robot.id=fr3 \
-  --robot.robot_ip=172.16.0.2 \
-  --robot.control_mode=realtime \
-  --robot.connection_timeout=15.0 \
-  --robot.command_timeout=30.0 \
-  --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
-  --robot.use_gripper=true \
-  --robot.gripper_speed=0.08 \
-  --robot.gripper_grasp_force=20.0 \
-  --robot.clamp_gripper_width=true \
-  --robot.gripper_ignore_stream_failures=true \
-  --robot.gripper_timeout=10.0 \
-  --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30}, wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
-  --task="Pick up the box on the another box" \
+  --task="Pick up the tape and place it in the box" \
   --duration=60 \
-  --dataset.num_episodes=20 \
-  --dataset.reset_time_s=20 \
-  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
+  --dataset.num_episodes=50 \
+  --dataset.reset_time_s=30 \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/act_ep050_dagger_r2 \
   --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
   --dataset.push_to_hub=false \
   --dataset.streaming_encoding=true \
@@ -373,22 +382,8 @@ lerobot-rollout \
     lerobot-rollout \
       --strategy.type=dagger \
       --strategy.record_autonomous=false \
-      --policy.path=/home/young/VLA/outputs/train/act_pick_place_plastic_bottle/checkpoints/050000/pretrained_model \
+      --policy.path=/home/young/VLA/outputs/train/act_ep150_dagger_r1/pretrained_model  \
       --robot.type=franka \
-      --robot.id=fr3 \
-      --robot.robot_ip=172.16.0.2 \
-      --robot.control_mode=realtime \
-      --robot.connection_timeout=15.0 \
-      --robot.command_timeout=30.0 \
-      --robot.maximum_joint_velocities='[1.2, 1.2, 1.2, 1.2, 2.0, 2.0, 2.0]' \
-      --robot.use_gripper=true \
-      --robot.gripper_speed=0.08 \
-      --robot.gripper_grasp_force=20.0 \
-      --robot.clamp_gripper_width=true \
-      --robot.gripper_ignore_stream_failures=true \
-      --robot.gripper_timeout=10.0 \
-      --robot.cameras='{front: {type: intelrealsense, serial_number_or_name: "420122071571", width: 640, height: 480, fps: 30},
-      wrist: {type: intelrealsense, serial_number_or_name: "044322073013", width: 640, height: 480, fps: 30}}' \
       --teleop.type=uarm \
       --teleop.id=uarm_fr3_reference_2026_11_27_01 \
       --teleop.port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
@@ -407,17 +402,39 @@ lerobot-rollout \
       --teleop.gripper_close_threshold=0.45 \
       --teleop.gripper_open_threshold=0.65 \
       --teleop.gripper_startup_threshold=0.1 \
-      --task="Pick up the plastic bottle and place it in the box." \
+      --task="Pick up the tape and place it in the box." \
       --duration=0 \
-      --dataset.num_episodes=20 \
-      --dataset.root=/home/young/VLA/dataset/franka/pick_place/plastic_bottle_dagger_r1 \
+      --dataset.num_episodes=30 \
+      --dataset.root=/home/young/VLA/dataset/franka/pick_place/tape_dagger_r2 \
       --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
       --dataset.push_to_hub=false \
       --dataset.streaming_encoding=true \
-      --dataset.rgb_encoder.vcodec=h264
+      --dataset.rgb_encoder.vcodec=h264 \
+      --display_data=true
+```
+**smolvla rollout**
+
 ```
 
+    lerobot-rollout \
+      --strategy.type=episodic \
+      --policy.path=/home/young/VLA/outputs/train/smolvla_expert_only_ep150/pretrained_model \
+      --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist":
+      "observation.images.camera2"}' \
+      --robot.type=franka \
+      --task="Pick up the tape and place it in the box." \
+      --duration=60 \
+      --dataset.num_episodes=50 \
+      --dataset.reset_time_s=20 \
+      --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/smolvla_expert_only_ep150 \
+      --dataset.repo_id=local/rollout_smolvla_tape \
+      --dataset.push_to_hub=false \
+      --dataset.streaming_encoding=true \
+      --dataset.rgb_encoder.vcodec=h264 \
+      --display_data=true \
+      --inference.type=rtc
 
+```
 ### 6. 机械臂回 Home 位（`lerobot-franka-home`）
 
 
@@ -439,12 +456,7 @@ lerobot-dataset-viz \
 # 真机回放
         lerobot-replay \
       --robot.type=franka \
-      --robot.id=fr3 \
-      --robot.robot_ip=172.16.0.2 \
-      --robot.control_mode=realtime \
-      --robot.connection_timeout=15.0 \
-      --robot.use_gripper=true \
-      --robot.gripper_speed=0.08 \
+      --robot.cameras='{}' \
       --dataset.repo_id=local/rollout_plastic_bottle \
       --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
       --dataset.episode=0
