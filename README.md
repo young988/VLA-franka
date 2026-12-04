@@ -12,31 +12,31 @@
 
 ## Rollout 测评
 
-| 方法 | 训练轨迹数 | 成功 / 评测回合 | 视频初评成功率 | 8× 视频预览 |
-|---|---:|---:|---:|---|
-| ACT | 50 | 15/50 | 30.0%–32.0% | <a href="docs/media/rollouts/act_ep050_8x.mp4"><img src="docs/media/rollouts/act_ep050_preview.gif" alt="ACT 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_8x.mp4) |
-| ACT · DAgger R1 | 50 + 21 条纠正 | 11/50 | 22.0% | <a href="docs/media/rollouts/act_ep050_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r1_preview.gif" alt="ACT 50 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r1_8x.mp4) |
-| ACT · DAgger R2 | 50 + 21（R1）+ 19（R2）条纠正 | 23/50 | 46.0% | <a href="docs/media/rollouts/act_ep050_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r2_preview.gif" alt="ACT 50 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r2_8x.mp4) |
-| ACT | 100 | 16/50 | 32.0% | <a href="docs/media/rollouts/act_ep100_8x.mp4"><img src="docs/media/rollouts/act_ep100_preview.gif" alt="ACT 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_8x.mp4) |
-| ACT · DAgger R1 | 100 + 21 条纠正 | 25/50 | 50.0% | <a href="docs/media/rollouts/act_ep100_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r1_preview.gif" alt="ACT 100 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r1_8x.mp4) |
-| ACT · DAgger R2 | 100 + 21（R1）+ 19（R2）条纠正 | 23/50 | 46.0% | <a href="docs/media/rollouts/act_ep100_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r2_preview.gif" alt="ACT 100 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r2_8x.mp4) |
-| ACT | 150 | 12/50 | 24.0% | <a href="docs/media/rollouts/act_ep150_8x.mp4"><img src="docs/media/rollouts/act_ep150_preview.gif" alt="ACT 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_8x.mp4) |
-| ACT · DAgger R1 | 150 + 21 条纠正 | 25/50 | 50.0% | <a href="docs/media/rollouts/act_ep150_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r1_preview.gif" alt="ACT 150 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r1_8x.mp4) |
-| ACT · DAgger R2 | 150 + 21（R1）+ 19（R2）条纠正 | 43/50 | 86.0% | <a href="docs/media/rollouts/act_ep150_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r2_preview.gif" alt="ACT 150 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r2_8x.mp4) |
-| SmolVLA · Expert-only | 50 | 14/50 | 28.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep050_preview.gif" alt="SmolVLA Expert-only 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4) |
-| SmolVLA · Expert-only | 100 | 20/50 | 40.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep100_preview.gif" alt="SmolVLA Expert-only 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4) |
-| SmolVLA · Expert-only | 150 | 13/50 | 26.0% | <a href="docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep150_preview.gif" alt="SmolVLA Expert-only 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4) |
-| SmolVLA · Full fine-tuning | 50 | 30/50 | 60.0% | <a href="docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep050_preview.gif" alt="SmolVLA Full fine-tuning 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4) |
-| SmolVLA · Full fine-tuning | 100 | 33/50 | 66.0% | <a href="docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep100_preview.gif" alt="SmolVLA Full fine-tuning 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4) |
-| SmolVLA · Full fine-tuning | 150 | — | — | 待补充 |
-| SmolVLA · LoRA | 50 | — | — | 待补充 |
-| SmolVLA · LoRA | 100 | — | — | 待补充 |
-| SmolVLA · LoRA | 150 | — | — | 待补充 |
-| π0 · Full fine-tuning | 50 | — | — | 待补充 |
-| π0 · Full fine-tuning | 100 | — | — | 待补充 |
-| π0 · Full fine-tuning | 150 | — | — | 待补充 |
+### ACT（基线与 DAgger 迭代纠正）
 
-**结论**：和dream machine的微调报告基本一致，SmolVLA全量微调效果最好，expert_only定位精度很差，基本没有正确运动趋势，但是二者生成的动作和示范数据都很像。ACT主要失败形式是末端无法对准，导致成功率没有因为数据量提升而上去，但是再加入HG-dagger后效果有很大提升，基本上再第二轮的时候都学会了对齐抓准，从第二轮dagger开始，基本都是运动轨迹不对导致的失败。
+| 方法 | 50 条基线轨迹 | 100 条基线轨迹 | 150 条基线轨迹 |
+|---|---|---|---|
+| **ACT（基线）** | **15/50（30.0%–32.0%）**<br><a href="docs/media/rollouts/act_ep050_8x.mp4"><img src="docs/media/rollouts/act_ep050_preview.gif" alt="ACT 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_8x.mp4) | **16/50（32.0%）**<br><a href="docs/media/rollouts/act_ep100_8x.mp4"><img src="docs/media/rollouts/act_ep100_preview.gif" alt="ACT 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_8x.mp4) | **12/50（24.0%）**<br><a href="docs/media/rollouts/act_ep150_8x.mp4"><img src="docs/media/rollouts/act_ep150_preview.gif" alt="ACT 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_8x.mp4) |
+| **ACT · DAgger R1**<br>（+21 条纠正） | **11/50（22.0%）**<br><a href="docs/media/rollouts/act_ep050_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r1_preview.gif" alt="ACT 50 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r1_8x.mp4) | **25/50（50.0%）**<br><a href="docs/media/rollouts/act_ep100_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r1_preview.gif" alt="ACT 100 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r1_8x.mp4) | **25/50（50.0%）**<br><a href="docs/media/rollouts/act_ep150_dagger_r1_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r1_preview.gif" alt="ACT 150 DAgger R1" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r1_8x.mp4) |
+| **ACT · DAgger R2**<br>（+21 R1 +19 R2 条纠正） | **23/50（46.0%）**<br><a href="docs/media/rollouts/act_ep050_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r2_preview.gif" alt="ACT 50 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r2_8x.mp4) | **23/50（46.0%）**<br><a href="docs/media/rollouts/act_ep100_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r2_preview.gif" alt="ACT 100 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r2_8x.mp4) | **43/50（86.0% · ACT 最佳）**<br><a href="docs/media/rollouts/act_ep150_dagger_r2_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r2_preview.gif" alt="ACT 150 DAgger R2" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r2_8x.mp4) |
+| **ACT · DAgger R3**<br>（+21 R1 +19 R2 +19 R3 条纠正） | **15/46（32.6%）**<br><a href="docs/media/rollouts/act_ep050_dagger_r3_8x.mp4"><img src="docs/media/rollouts/act_ep050_dagger_r3_preview.gif" alt="ACT 50 DAgger R3" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep050_dagger_r3_8x.mp4) | **38/50（76.0%）**<br><a href="docs/media/rollouts/act_ep100_dagger_r3_8x.mp4"><img src="docs/media/rollouts/act_ep100_dagger_r3_preview.gif" alt="ACT 100 DAgger R3" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep100_dagger_r3_8x.mp4) | **38/50（76.0%）**<br><a href="docs/media/rollouts/act_ep150_dagger_r3_8x.mp4"><img src="docs/media/rollouts/act_ep150_dagger_r3_preview.gif" alt="ACT 150 DAgger R3" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/act_ep150_dagger_r3_8x.mp4) |
+
+### SmolVLA
+
+| 微调方式 | 50 条轨迹 | 100 条轨迹 | 150 条轨迹 |
+|---|---|---|---|
+| **Expert-only** | **14/50（28.0%）**<br><a href="docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep050_preview.gif" alt="SmolVLA Expert-only 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep050_8x.mp4) | **20/50（40.0%）**<br><a href="docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep100_preview.gif" alt="SmolVLA Expert-only 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep100_8x.mp4) | **13/50（26.0%）**<br><a href="docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4"><img src="docs/media/rollouts/smolvla_expert_only_ep150_preview.gif" alt="SmolVLA Expert-only 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_expert_only_ep150_8x.mp4) |
+| **Full fine-tuning** | **30/50（60.0%）**<br><a href="docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep050_preview.gif" alt="SmolVLA Full fine-tuning 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep050_8x.mp4) | **33/50（66.0%）**<br><a href="docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep100_preview.gif" alt="SmolVLA Full fine-tuning 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep100_8x.mp4) | **45/51（88.2% · SmolVLA 最佳）**<br><a href="docs/media/rollouts/smolvla_full_finetune_ep150_8x.mp4"><img src="docs/media/rollouts/smolvla_full_finetune_ep150_preview.gif" alt="SmolVLA Full fine-tuning 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_full_finetune_ep150_8x.mp4) |
+| **LoRA** | **0/10（0.0%）**<br><a href="docs/media/rollouts/smolvla_lora_ep050_8x.mp4"><img src="docs/media/rollouts/smolvla_lora_ep050_preview.gif" alt="SmolVLA LoRA 50" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_lora_ep050_8x.mp4) | **0/10（0.0%）**<br><a href="docs/media/rollouts/smolvla_lora_ep100_8x.mp4"><img src="docs/media/rollouts/smolvla_lora_ep100_preview.gif" alt="SmolVLA LoRA 100" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_lora_ep100_8x.mp4) | **0/10（0.0%）**<br><a href="docs/media/rollouts/smolvla_lora_ep150_8x.mp4"><img src="docs/media/rollouts/smolvla_lora_ep150_preview.gif" alt="SmolVLA LoRA 150" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/smolvla_lora_ep150_8x.mp4) |
+
+### π0 / π0.5
+
+| 模型与微调方式 | 50 条轨迹 | 100 条轨迹 | 150 条轨迹 |
+|---|---|---|---|
+| **π0 · Full fine-tuning** | — | **38/46（82.6%，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi0_full_ep100_rtc_preview.gif" alt="pi0 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4) | — |
+| **π0.5 · Full fine-tuning** | — | **49/49（100.0% · 全场最佳，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep100_rtc_preview.gif" alt="pi0.5 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4) | — |
+
+**结论**：和dream machine的微调报告基本一致，SmolVLA全量微调效果最好，expert_only由于VLM没有微调，定位精度很差，基本没有正确运动趋势，但是二者生成的动作和示范数据都很像，生成动作比较规范；LoRA 微调在 50/100/150 条轨迹上的实机测试均基本为 `0/10`（0.0%），未能完成有效抓取。ACT主要失败形式是末端无法对准，导致成功率没有因为数据量提升而上去，但是再加入HG-dagger后效果有很大提升，基本上再第二轮的时候都学会了对齐抓准，从第二轮dagger开始，基本都是运动轨迹不对导致的失败,第三轮dagger结果表明ACT在这个任务下的成功率上线应该就在80%左右。
 
 ---
 
@@ -364,13 +364,13 @@ FR3 rollout、U-Arm 遥操作和录制共用 `FrankaRobotConfig` 的默认 J1–
 ```bash
 lerobot-rollout \
   --strategy.type=episodic \
-  --policy.path=/home/young/VLA/outputs/train/act_ep050_dagger_r2/pretrained_model \
+  --policy.path=/home/young/VLA/outputs/train/act_ep100_dagger_r3/pretrained_model \
   --robot.type=franka \
   --task="Pick up the tape and place it in the box" \
   --duration=60 \
   --dataset.num_episodes=50 \
   --dataset.reset_time_s=30 \
-  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/act_ep050_dagger_r2 \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/act_ep100_dagger_r3 \
   --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
   --dataset.push_to_hub=false \
   --dataset.streaming_encoding=true \
@@ -382,7 +382,7 @@ lerobot-rollout \
     lerobot-rollout \
       --strategy.type=dagger \
       --strategy.record_autonomous=false \
-      --policy.path=/home/young/VLA/outputs/train/act_ep150_dagger_r1/pretrained_model  \
+      --policy.path=/home/young/VLA/outputs/train/act_ep150_dagger_r2/pretrained_model  \
       --robot.type=franka \
       --teleop.type=uarm \
       --teleop.id=uarm_fr3_reference_2026_11_27_01 \
@@ -405,7 +405,7 @@ lerobot-rollout \
       --task="Pick up the tape and place it in the box." \
       --duration=0 \
       --dataset.num_episodes=30 \
-      --dataset.root=/home/young/VLA/dataset/franka/pick_place/tape_dagger_r2 \
+      --dataset.root=/home/young/VLA/dataset/franka/pick_place/tape_dagger_r3 \
       --dataset.repo_id=local/rollout_pick_place_plastic_bottle_act \
       --dataset.push_to_hub=false \
       --dataset.streaming_encoding=true \
@@ -418,7 +418,7 @@ lerobot-rollout \
 
     lerobot-rollout \
       --strategy.type=episodic \
-      --policy.path=/home/young/VLA/outputs/train/smolvla_expert_only_ep150/pretrained_model \
+      --policy.path=/home/young/VLA/outputs/train/smolvla_full_finetune_ep150/pretrained_model \
       --rename_map='{"observation.images.front": "observation.images.camera1", "observation.images.wrist":
       "observation.images.camera2"}' \
       --robot.type=franka \
@@ -426,7 +426,7 @@ lerobot-rollout \
       --duration=60 \
       --dataset.num_episodes=50 \
       --dataset.reset_time_s=20 \
-      --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/smolvla_expert_only_ep150 \
+      --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/smolvla_full_finetune_ep150 \
       --dataset.repo_id=local/rollout_smolvla_tape \
       --dataset.push_to_hub=false \
       --dataset.streaming_encoding=true \
@@ -435,6 +435,110 @@ lerobot-rollout \
       --inference.type=rtc
 
 ```
+
+- **π0 远程推理 + 本地真机 Rollout（`lerobot-policy-server` + SSH 隧道）**：
+
+  当训练好的 π0 模型位于远程 GPU 服务器（如 AutoDL / Seetacloud），本地工作站仅负责 FR3 机械臂控制、RealSense 采集与数据录制时，可通过 LeRobot 内置的 `remote_inference`（Zenoh 传输）将推理与控制拆分为两端。
+
+  1. **两端安装远程推理依赖**（当前本地 `lerobot` 与远程 `lerobot-pi0` 均需补充 `eclipse-zenoh` 与 `msgpack`）：
+     ```bash
+     # 远程 GPU 服务器（激活训练环境）
+     source /root/autodl-tmp/vla/lerobot-pi0/bin/activate
+     pip install "eclipse-zenoh>=1.9.0,<1.11.0" "msgpack>=1.1.0,<2.0.0"
+
+     # 本地工作站
+     conda activate lerobot
+     pip install "eclipse-zenoh>=1.9.0,<1.11.0" "msgpack>=1.1.0,<2.0.0"
+     ```
+
+  2. **远程服务器创建部署配置 `pi0_fr3_server.yaml` 并启动推理服务**：
+     ```yaml
+     deployment: fr3_pi0
+     model:
+       repo_or_path: /root/autodl-tmp/vla/experiments/pi0-full-ep100/tuned/run/checkpoints/018915/pretrained_model
+       device: cuda
+     execution:
+       supported_modes: [chunk]
+       action_fps: 30.0
+       action_deadline_s: 5.0
+       idle_timeout_s: 10.0
+       warmup_calls: 2
+     language:
+       enabled: false
+     zenoh:
+       mode: peer
+       listen_endpoints: [tcp/127.0.0.1:7447]
+     semantics: fr3-rad-gripper-meters-v1
+     robot_type: franka
+     features:
+       - name: observation.state
+         shape: [8]
+         dtype: float32
+         names: [joint_1.pos, joint_2.pos, joint_3.pos, joint_4.pos, joint_5.pos, joint_6.pos, joint_7.pos, gripper.pos]
+         semantics: fr3-rad-gripper-meters-v1
+       - name: observation.images.front
+         shape: [480, 640, 3]
+         dtype: uint8
+         kind: rgb
+         semantics: rgb-front-table-v1
+       - name: observation.images.wrist
+         shape: [480, 640, 3]
+         dtype: uint8
+         kind: rgb
+         semantics: rgb-wrist-v1
+     action_feature:
+       name: action
+       shape: [8]
+       dtype: float32
+       names: [joint_1.pos, joint_2.pos, joint_3.pos, joint_4.pos, joint_5.pos, joint_6.pos, joint_7.pos, gripper.pos]
+       semantics: fr3-rad-gripper-meters-v1
+     ```
+     在远程终端启动服务端（默认推荐启用 `rtc_guided` 以保证 chunk 衔接平滑；等待日志出现 `Policy server ready`）：
+     ```bash
+     source /root/autodl-tmp/vla/lerobot-pi0/bin/activate
+     lerobot-policy-server --config_path=pi0_fr3_server.yaml \
+       --execution.supported_modes='[rtc_guided]' \
+       --execution.rtc.enabled=true \
+       --execution.rtc.mode=guided \
+       --execution.rtc.execution_horizon=25 \
+       --execution.rtc.prefix_attention_schedule=EXP \
+       --execution.rtc.max_guidance_weight=10.0
+     ```
+     > 若网络延迟较高需退回普通 `chunk` 模式，可不加上述 `--execution.*` 覆盖参数，直接运行 `lerobot-policy-server --config_path=pi0_fr3_server.yaml`。
+
+  3. **本地建立 SSH 端口转发**（将远程 `127.0.0.1:7447` 映射到本地 `127.0.0.1:7447`；建议对公网主机走代理直连并开启 `-C` 压缩）：
+     ```bash
+     ssh -C -N -o ServerAliveInterval=30 -L 7447:127.0.0.1:7447 -p 40306 root@connect.westd.seetacloud.com
+     ```
+
+  4. **本地启动 `lerobot-rollout`（无需传 `--policy.path`）**：
+     ```bash
+     conda activate lerobot
+     lerobot-rollout \
+       --strategy.type=episodic \
+       --inference.type=remote \
+       --inference.endpoint=tcp/127.0.0.1:7447 \
+       --inference.deployment=fr3_pi0 \
+       --inference.mode=rtc_guided \
+       --inference.refill_seconds=0.9 \
+       --inference.action_starvation_grace_s=3.0 \
+       --inference.max_observation_age_s=12.0 \
+       --inference.action_timeout_s=10.0 \
+       --inference.semantics=fr3-rad-gripper-meters-v1 \
+       --robot.type=franka \
+       --fps=30 \
+       --task="Pick up the tape and place it in the box." \
+       --duration=60 \
+       --dataset.num_episodes=50 \
+       --dataset.reset_time_s=20 \
+       --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pi0_full_ep100_rtc \
+       --dataset.repo_id=local/rollout_pi0_tape \
+       --dataset.push_to_hub=false \
+       --dataset.streaming_encoding=true \
+       --dataset.rgb_encoder.vcodec=h264 \
+       --display_data=true
+     ```
+     > **说明**：`deployment`、`semantics`、`features` 和 `action_feature` 必须与服务端配置一致；因远程模型训练时使用 `front`/`wrist` 命名，无需额外配置 `--rename_map`。若服务端未开启 `rtc_guided`（使用普通 `chunk` 模式），本地可将 `--inference.mode=rtc_guided` 改为 `--inference.mode=chunk --inference.chunk_merge=append --inference.refill_seconds=1.2`（或 `aligned` 配合 `blend_steps=6`）。
 ### 6. 机械臂回 Home 位（`lerobot-franka-home`）
 
 
@@ -461,6 +565,30 @@ lerobot-dataset-viz \
       --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pick_place_plastic_bottle_act_01 \
       --dataset.episode=0
 ```
+
+### 8. HIL-SERL 在线强化学习（`FR3 + U-Arm`）
+
+采用与 ACT 完全一致的 8 维关节空间（`10 Hz`，`[joint_1.pos .. joint_7.pos, gripper.pos]`）+ `microsoft/resnet-18` 视觉奖励分类器 + `uarm_ee`（DAgger 7 轴关节离合接管）：
+
+```bash
+# 0.（可选）将前 15 条关节空间示教转换为 10 Hz HIL-SERL 末端增量数据集并训练 Reward Classifier
+HF_HUB_OFFLINE=1 python -P fr3_table_sim/convert_demos_to_hilserl.py
+HF_HUB_OFFLINE=1 python -P fr3_table_sim/train_franka_reward_classifier.py
+
+# 1. 先回 Home 位
+lerobot-franka-home
+
+# 2. 终端 1：启动 Learner（加载离线演示与 SAC 训练）
+HF_HUB_OFFLINE=1 python -P -m lerobot.rl.learner --config_path=fr3_table_sim/franka_hilserl_sac_train.json
+
+# 3. 终端 2：等终端 1 出现 Starting learner thread 后启动 Actor（真机交互与人工接管）
+HF_HUB_OFFLINE=1 python -P -m lerobot.rl.actor --config_path=fr3_table_sim/franka_hilserl_sac_train.json --output_dir=/home/young/VLA/outputs/train/franka_hilserl_sac_actor
+```
+
+> **接管与按键说明（与 DAgger 完全一致的三态机）**：
+> - `Space`（`AUTONOMOUS <-> PAUSED`）：暂停策略并调用 `robot.hold()` 原地锁死 FR3（期间暂停 30s 倒计时且不往 Replay Buffer 写空帧）；在 `PAUSED` 下再按 `Space` 恢复策略自主控制。
+> - `Tab`（`PAUSED <-> CORRECTING`）：在对齐姿态同步锁存 U-Arm 与 FR3 双端锚点并进入人工接管；接管中再按 `Tab`（或 `Space`）先退回 `PAUSED` 原地锁死，方便松手或换手重对齐。
+> - `s` 手动标成功并结束本局，`q` 结束本局（未成功），`r` 作废重录。若重跑前目录已存在，先清理或更换 `--output_dir`。
 ---
 
 ## Robotics 插件测试

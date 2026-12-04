@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from .config_franka import JOINT_NAMES, positive_finite
+from .config_franka import FR3_DEFAULT_HOME_Q, JOINT_NAMES, MOCK_JOINT_LOWER, MOCK_JOINT_UPPER, positive_finite
 
 
 def _vector(values: Sequence[float], size: int, name: str) -> np.ndarray:
@@ -83,3 +83,80 @@ def mock_kinematics(joints: Sequence[float]) -> tuple[np.ndarray, np.ndarray]:
         axis=1,
     )
     return transform, jacobian
+
+
+class FrankaKinematics:
+    """Radians-native FR3 FK/IK adapter compatible with LeRobot's RL kinematic pipeline."""
+
+    def __init__(
+        self,
+        joint_names: Sequence[str] | None = None,
+        damping: float = 0.02,
+        natural_tabletop_posture: bool = False,
+    ) -> None:
+        from scipy.spatial.transform import Rotation, Slerp
+
+        self.joint_names = list(JOINT_NAMES) if joint_names is None else list(joint_names)[:7]
+        self.damping = float(damping)
+        self.natural_tabletop_posture = bool(natural_tabletop_posture)
+        self._q_home = np.asarray(FR3_DEFAULT_HOME_Q, dtype=float)
+        self._q_lower = np.asarray(MOCK_JOINT_LOWER, dtype=float) + 0.05
+        self._q_upper = np.asarray(MOCK_JOINT_UPPER, dtype=float) - 0.05
+        self._null_weights = np.array([0.05, 0.05, 4.0, 0.1, 4.0, 0.05, 2.0], dtype=float)
+        t_home, _ = mock_kinematics(self._q_home)
+        t_down, _ = mock_kinematics([0.0, 0.4, 0.0, -2.35, 0.0, 2.75, math.pi / 4])
+        self._posture_slerp = Slerp(
+            [0.0, 1.0],
+            Rotation.concatenate(
+                [Rotation.from_matrix(t_down[:3, :3]), Rotation.from_matrix(t_home[:3, :3])]
+            ),
+        )
+
+    def forward_kinematics(self, joint_pos: np.ndarray) -> np.ndarray:
+        """Compute 4x4 EE pose from joint positions in radians."""
+        q = np.asarray(joint_pos[:7], dtype=float)
+        transform, _ = mock_kinematics(q)
+        return transform
+
+    def inverse_kinematics(
+        self,
+        current_joint_pos: np.ndarray,
+        desired_ee_pose: np.ndarray,
+        position_weight: float = 1.0,
+        orientation_weight: float = 1.0,
+        max_iters: int = 8,
+    ) -> np.ndarray:
+        """Solve damped least-squares IK in radians starting from ``current_joint_pos``."""
+        from scipy.spatial.transform import Rotation
+
+        q = np.asarray(current_joint_pos[:7], dtype=float).copy()
+        desired_pos = desired_ee_pose[:3, 3]
+        if self.natural_tabletop_posture:
+            alpha = float(np.clip((desired_pos[2] - 0.25) / (0.56 - 0.25), 0.0, 1.0))
+            desired_rot = self._posture_slerp([alpha])[0].as_matrix()
+            weights = np.array([position_weight] * 3 + [0.6] * 3, dtype=float)
+        else:
+            desired_rot = desired_ee_pose[:3, :3]
+            weights = np.array([position_weight] * 3 + [orientation_weight] * 3, dtype=float)
+
+        for _ in range(max_iters):
+            curr_pose, jac = mock_kinematics(q)
+            pos_err = desired_pos - curr_pose[:3, 3]
+            rot_err = Rotation.from_matrix(desired_rot @ curr_pose[:3, :3].T).as_rotvec()
+            err = weights * np.concatenate([pos_err, rot_err])
+            if not self.natural_tabletop_posture and np.linalg.norm(err) < 1e-4:
+                break
+            w_jac = weights[:, None] * jac
+            j_pinv = w_jac.T @ np.linalg.inv(w_jac @ w_jac.T + (self.damping**2) * np.eye(6))
+            dq = j_pinv @ err
+            if self.natural_tabletop_posture:
+                dq_null = (np.eye(7) - j_pinv @ w_jac) @ (0.5 * self._null_weights * (self._q_home - q))
+                q = np.clip(q + np.clip(dq + dq_null, -0.20, 0.20), self._q_lower, self._q_upper)
+            else:
+                q = q + np.clip(dq, -0.25, 0.25)
+
+        if len(current_joint_pos) > 7:
+            result = np.array(current_joint_pos, dtype=float, copy=True)
+            result[:7] = q
+            return result
+        return q

@@ -347,17 +347,20 @@ class GripperWorker:
         self._wake.set()
         return self._sequence
 
-    def send_target(self, width: float) -> float:
+    def send_target(self, width: float, *, force: bool = False) -> float:
         """Replace the pending width target and return the accepted/clipped value.
 
         This does not wait for motion to finish. Repeated values within tolerance
-        are deduplicated, including while the previous movement is still running.
+        are deduplicated, including while the previous movement is still running,
+        unless ``force=True`` (used on episode reset to guarantee an open/close
+        target is queued behind an in-flight blocking grasp/move).
         Grasp mode selects grasp for closing and move for opening when executed.
         """
         with self._lock:
             self._check_health()
             accepted = self._clip_width(width)
             with self._state.get_lock():
+                measured_width = float(self._state[0])
                 failed_seq = float(self._state[7])
                 moving = bool(self._state[4])
             if failed_seq > self._last_failed_sequence:
@@ -366,14 +369,18 @@ class GripperWorker:
                 self._failed_target = self._last_target
                 if not moving:
                     self._last_target = None
-            if (
-                self._failed_target is not None
-                and abs(accepted - self._failed_target) <= self.command_tolerance
-                and (time.monotonic() - self._failed_at) < self.failure_retry_cooldown
-            ):
+            if not force:
+                if (
+                    self._failed_target is not None
+                    and abs(accepted - self._failed_target) <= self.command_tolerance
+                    and (time.monotonic() - self._failed_at) < self.failure_retry_cooldown
+                ):
+                    return accepted
+                if self._last_target is not None and abs(accepted - self._last_target) <= self.command_tolerance:
+                    return self._last_target
+            elif not moving and abs(accepted - measured_width) <= self.command_tolerance:
+                self._last_target = accepted
                 return accepted
-            if self._last_target is not None and abs(accepted - self._last_target) <= self.command_tolerance:
-                return self._last_target
             self._failed_target = None
             self._last_target = accepted
             if self.command_mode == "grasp":

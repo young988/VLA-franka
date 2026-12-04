@@ -615,3 +615,68 @@ def test_recorded_mock_episode_round_trips_through_lerobot_dataset(robot_factory
     assert loaded.meta.robot_type == "franka"
     assert loaded.features["action"]["names"] == loaded.features["observation.state"]["names"]
     np.testing.assert_allclose(loaded[1]["action"], loaded[1]["observation.state"])
+
+
+def test_return_to_initial_position_does_not_reclose_gripper_on_stale_opening_width(
+    robot_factory, monkeypatch
+):
+    from lerobot.rollout.context import HardwareContext
+    from lerobot.rollout.robot_wrapper import ThreadSafeRobot
+    from lerobot.rollout.strategies.core import RolloutStrategy
+
+    monkeypatch.setattr("lerobot.rollout.strategies.core.precise_sleep", lambda _: None)
+    robot = robot_factory(use_gripper=True, gripper_binarize_debounce_steps=1)
+    robot.connect()
+    wrapper = ThreadSafeRobot(robot)
+    initial_position = {k: float(v) for k, v in wrapper.get_observation().items() if k.endswith(".pos")}
+    assert initial_position["gripper.pos"] == pytest.approx(0.08)
+
+    # Simulate episode end: policy just commanded open (0.08), _gripper_closed is False,
+    # while blocking move(0.08) is still running so measured width remains stale at 0.01 m.
+    robot._gripper_closed = False
+    robot._gripper.width = 0.01
+    robot._gripper.moving = True
+
+    steps_seen = 0
+    orig_send = wrapper.send_action
+
+    def send_with_mid_return_finish(action):
+        nonlocal steps_seen
+        steps_seen += 1
+        if steps_seen == 15:
+            # Physical move(0.08) finishes partway through the 50-step return.
+            robot._gripper.width = 0.08
+            robot._gripper.moving = False
+        return orig_send(action)
+
+    monkeypatch.setattr(wrapper, "send_action", send_with_mid_return_finish)
+    hw = HardwareContext(robot_wrapper=wrapper, teleop=None, initial_position=initial_position)
+    assert RolloutStrategy.return_to_initial_position(hw, duration_s=1.0, fps=50)
+    assert not robot._gripper_closed
+    assert robot._gripper.width == pytest.approx(0.08)
+
+
+def test_return_to_initial_position_queues_open_when_closing_grasp_stays_moving(
+    robot_factory, monkeypatch
+):
+    from lerobot.rollout.context import HardwareContext
+    from lerobot.rollout.robot_wrapper import ThreadSafeRobot
+    from lerobot.rollout.strategies.core import RolloutStrategy
+
+    monkeypatch.setattr("lerobot.rollout.strategies.core.precise_sleep", lambda _: None)
+    robot = robot_factory(use_gripper=True, gripper_binarize_debounce_steps=1)
+    robot.connect()
+    wrapper = ThreadSafeRobot(robot)
+    initial_position = {k: float(v) for k, v in wrapper.get_observation().items() if k.endswith(".pos")}
+
+    # Simulate episode end: blocking grasp(0.0) started right before reset and remains
+    # moving=True across the entire 1.0s return interpolation.
+    wrapper.send_action(joint_action(**{"gripper.pos": 0.0}))
+    assert robot._gripper_closed
+    assert robot._gripper.width == pytest.approx(0.0)
+    robot._gripper.moving = True
+
+    hw = HardwareContext(robot_wrapper=wrapper, teleop=None, initial_position=initial_position)
+    assert RolloutStrategy.return_to_initial_position(hw, duration_s=1.0, fps=50)
+    assert not robot._gripper_closed
+    assert robot._gripper.width == pytest.approx(0.08)

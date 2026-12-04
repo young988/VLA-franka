@@ -1,0 +1,71 @@
+{
+  "env": {
+    "type": "gym_manipulator",
+    "name": "real_robot",
+    "task": "Pick up the tape and place it in the box.",
+    "fps": 10,
+    "robot": {
+      "type": "franka",
+      "robot_ip": "172.16.0.2",
+      "use_gripper": true
+    },
+    "teleop": {
+      "type": "keyboard_ee",
+      "id": "fr3_hilserl_keyboard"
+    },
+    "processor": {
+      "control_mode": "keyboard",
+      "max_gripper_pos": 0.08,
+      "observation": {
+        "add_joint_velocity_to_observation": false,
+        "add_current_to_observation": false,
+        "add_ee_pose_to_observation": true,
+        "display_cameras": false
+      },
+      "image_preprocessing": {
+        "resize_size": [128, 128]
+      },
+      "gripper": {
+        "use_gripper": true,
+        "gripper_penalty": 0.0
+      },
+      "reset": {
+        "fixed_reset_joint_positions": [
+          -0.027048571035265923,
+          -1.2089327573776245,
+          -0.008645793423056602,
+          -2.87705659866333,
+          -0.06144280359148979,
+          2.4985125064849854,
+          0.8869326710700989,
+          0.08
+        ],
+        "reset_time_s": 3.0,
+        "control_time_s": 30.0,
+        "terminate_on_success": true
+      },
+      "inverse_kinematics": {
+        "urdf_path": "/home/young/VLA/libfranka/test/fr3.urdf",
+        "target_frame_name": "link8",
+        "end_effector_bounds": {
+          "min": [0.20, -0.35, 0.02],
+          "max": [0.75, 0.35, 0.65]
+        },
+        "end_effector_step_sizes": {
+          "x": 0.02,
+          "y": 0.02,
+          "z": 0.02
+        }
+      }
+    }
+  },
+  "dataset": {
+    "repo_id": "local/franka_hilserl_tape",
+    "task": "Pick up the tape and place it in the box.",
+    "root": "/home/young/VLA/dataset/franka/hilserl_tape_demos",
+    "num_episodes_to_record": 15,
+    "push_to_hub": false
+  },
+  "mode": "record",
+  "device": "cuda"
+}

@@ -46,7 +46,7 @@ class _MockGripper:
             "stale": self.moving,
         }
 
-    def send_target(self, width: float) -> float:
+    def send_target(self, width: float, *, force: bool = False) -> float:
         if width != self.width:
             self.is_grasped = self.command_mode == "grasp" and width < self.width
         self.width = width
@@ -390,6 +390,31 @@ class FrankaRobot(Robot):
             if self._gripper is not None:
                 accepted["gripper.pos"] = self._gripper.send_target(values["gripper.pos"])
             return accepted
+        except BaseException:
+            self._stop_on_failure()
+            raise
+
+    def reset_gripper(self, width: float) -> float | None:
+        """Commit a reset gripper width, queuing it even if a prior move/grasp is still running."""
+        self._require_writable()
+        if self._gripper is None:
+            return None
+        if isinstance(width, bool) or not isinstance(width, Real) or not math.isfinite(width):
+            raise ValueError("gripper.pos must be a finite numeric scalar")
+        try:
+            state = self._gripper.get_state()
+            measured_max = float(state["max_width"])
+            if not math.isfinite(measured_max) or measured_max <= 0:
+                raise RuntimeError("Gripper maximum width is unknown; perform explicit home_gripper() first")
+            open_width = min(self.config.gripper_max_width, measured_max)
+            clipped = min(max(float(width), 0.0), open_width)
+            if self.config.gripper_binarize:
+                self._gripper_closed = clipped < self.config.gripper_close_threshold
+                self._gripper_pending_steps = 0
+                clipped = 0.0 if self._gripper_closed else open_width
+            return self._gripper.send_target(clipped, force=True)
+        except ValueError:
+            raise
         except BaseException:
             self._stop_on_failure()
             raise

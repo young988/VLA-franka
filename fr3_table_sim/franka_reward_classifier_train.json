@@ -1,0 +1,48 @@
+{
+  "dataset": {
+    "repo_id": "local/franka_hilserl_tape_15",
+    "root": "/home/young/VLA/dataset/franka/hilserl_tape_demos_15",
+    "video_backend": "pyav",
+    "eval_split": 0.2
+  },
+  "reward_model": {
+    "type": "reward_classifier",
+    "model_name": "microsoft/resnet-18",
+    "trust_remote_code": false,
+    "model_type": "cnn",
+    "num_cameras": 2,
+    "num_classes": 2,
+    "hidden_dim": 256,
+    "dropout_rate": 0.1,
+    "learning_rate": 1e-4,
+    "device": "cuda",
+    "input_features": {
+      "observation.images.front": {
+        "type": "VISUAL",
+        "shape": [3, 128, 128]
+      },
+      "observation.images.wrist": {
+        "type": "VISUAL",
+        "shape": [3, 128, 128]
+      }
+    },
+    "push_to_hub": false
+  },
+  "output_dir": "/home/young/VLA/outputs/train/franka_hilserl_reward_classifier",
+  "job_name": "franka_hilserl_reward_classifier",
+  "batch_size": 32,
+  "num_workers": 2,
+  "steps": 600,
+  "log_freq": 50,
+  "eval_steps": 200,
+  "save_freq": 300,
+  "save_checkpoint": true,
+  "seed": 1000,
+  "resume": false,
+  "optimizer": {
+    "grad_clip_norm": 10.0
+  },
+  "trackio": {
+    "enable": false
+  }
+}

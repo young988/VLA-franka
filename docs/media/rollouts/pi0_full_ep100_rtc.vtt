@@ -1,0 +1,139 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.587
+pi0 · Full fine-tuning (RTC) | train 100 | episode 00 | failure | 8x
+
+00:00:02.587 --> 00:00:04.292
+pi0 · Full fine-tuning (RTC) | train 100 | episode 01 | success | 8x
+
+00:00:04.292 --> 00:00:05.917
+pi0 · Full fine-tuning (RTC) | train 100 | episode 02 | success | 8x
+
+00:00:05.917 --> 00:00:07.400
+pi0 · Full fine-tuning (RTC) | train 100 | episode 03 | success | 8x
+
+00:00:07.400 --> 00:00:09.121
+pi0 · Full fine-tuning (RTC) | train 100 | episode 04 | success | 8x
+
+00:00:09.121 --> 00:00:10.696
+pi0 · Full fine-tuning (RTC) | train 100 | episode 05 | success | 8x
+
+00:00:10.696 --> 00:00:12.633
+pi0 · Full fine-tuning (RTC) | train 100 | episode 06 | success | 8x
+
+00:00:12.633 --> 00:00:14.242
+pi0 · Full fine-tuning (RTC) | train 100 | episode 07 | success | 8x
+
+00:00:14.242 --> 00:00:16.017
+pi0 · Full fine-tuning (RTC) | train 100 | episode 08 | success | 8x
+
+00:00:16.017 --> 00:00:17.712
+pi0 · Full fine-tuning (RTC) | train 100 | episode 09 | success | 8x
+
+00:00:17.712 --> 00:00:19.362
+pi0 · Full fine-tuning (RTC) | train 100 | episode 10 | success | 8x
+
+00:00:19.362 --> 00:00:21.142
+pi0 · Full fine-tuning (RTC) | train 100 | episode 11 | success | 8x
+
+00:00:21.142 --> 00:00:22.917
+pi0 · Full fine-tuning (RTC) | train 100 | episode 12 | success | 8x
+
+00:00:22.917 --> 00:00:25.050
+pi0 · Full fine-tuning (RTC) | train 100 | episode 13 | success | 8x
+
+00:00:25.050 --> 00:00:28.225
+pi0 · Full fine-tuning (RTC) | train 100 | episode 14 | failure | 8x
+
+00:00:28.225 --> 00:00:30.062
+pi0 · Full fine-tuning (RTC) | train 100 | episode 15 | success | 8x
+
+00:00:30.062 --> 00:00:31.908
+pi0 · Full fine-tuning (RTC) | train 100 | episode 16 | success | 8x
+
+00:00:31.908 --> 00:00:33.412
+pi0 · Full fine-tuning (RTC) | train 100 | episode 17 | success | 8x
+
+00:00:33.412 --> 00:00:35.396
+pi0 · Full fine-tuning (RTC) | train 100 | episode 18 | success | 8x
+
+00:00:35.396 --> 00:00:37.183
+pi0 · Full fine-tuning (RTC) | train 100 | episode 19 | success | 8x
+
+00:00:37.183 --> 00:00:38.879
+pi0 · Full fine-tuning (RTC) | train 100 | episode 20 | success | 8x
+
+00:00:38.879 --> 00:00:40.092
+pi0 · Full fine-tuning (RTC) | train 100 | episode 21 | failure | 8x
+
+00:00:40.092 --> 00:00:41.846
+pi0 · Full fine-tuning (RTC) | train 100 | episode 22 | success | 8x
+
+00:00:41.846 --> 00:00:44.496
+pi0 · Full fine-tuning (RTC) | train 100 | episode 23 | success | 8x
+
+00:00:44.496 --> 00:00:44.704
+pi0 · Full fine-tuning (RTC) | train 100 | episode 24 | failure | 8x
+
+00:00:44.704 --> 00:00:46.438
+pi0 · Full fine-tuning (RTC) | train 100 | episode 25 | success | 8x
+
+00:00:46.438 --> 00:00:48.275
+pi0 · Full fine-tuning (RTC) | train 100 | episode 26 | success | 8x
+
+00:00:48.275 --> 00:00:49.846
+pi0 · Full fine-tuning (RTC) | train 100 | episode 27 | success | 8x
+
+00:00:49.846 --> 00:00:52.729
+pi0 · Full fine-tuning (RTC) | train 100 | episode 28 | failure | 8x
+
+00:00:52.729 --> 00:00:54.358
+pi0 · Full fine-tuning (RTC) | train 100 | episode 29 | success | 8x
+
+00:00:54.358 --> 00:00:55.988
+pi0 · Full fine-tuning (RTC) | train 100 | episode 30 | success | 8x
+
+00:00:55.988 --> 00:00:57.563
+pi0 · Full fine-tuning (RTC) | train 100 | episode 31 | success | 8x
+
+00:00:57.563 --> 00:00:59.096
+pi0 · Full fine-tuning (RTC) | train 100 | episode 32 | success | 8x
+
+00:00:59.096 --> 00:01:00.692
+pi0 · Full fine-tuning (RTC) | train 100 | episode 33 | success | 8x
+
+00:01:00.692 --> 00:01:02.375
+pi0 · Full fine-tuning (RTC) | train 100 | episode 34 | success | 8x
+
+00:01:02.375 --> 00:01:04.158
+pi0 · Full fine-tuning (RTC) | train 100 | episode 35 | success | 8x
+
+00:01:04.158 --> 00:01:05.942
+pi0 · Full fine-tuning (RTC) | train 100 | episode 36 | success | 8x
+
+00:01:05.942 --> 00:01:07.692
+pi0 · Full fine-tuning (RTC) | train 100 | episode 37 | success | 8x
+
+00:01:07.692 --> 00:01:09.404
+pi0 · Full fine-tuning (RTC) | train 100 | episode 38 | success | 8x
+
+00:01:09.404 --> 00:01:11.700
+pi0 · Full fine-tuning (RTC) | train 100 | episode 39 | success | 8x
+
+00:01:11.700 --> 00:01:13.300
+pi0 · Full fine-tuning (RTC) | train 100 | episode 40 | success | 8x
+
+00:01:13.300 --> 00:01:15.121
+pi0 · Full fine-tuning (RTC) | train 100 | episode 41 | success | 8x
+
+00:01:15.121 --> 00:01:16.771
+pi0 · Full fine-tuning (RTC) | train 100 | episode 42 | success | 8x
+
+00:01:16.771 --> 00:01:18.475
+pi0 · Full fine-tuning (RTC) | train 100 | episode 43 | success | 8x
+
+00:01:18.475 --> 00:01:20.325
+pi0 · Full fine-tuning (RTC) | train 100 | episode 44 | success | 8x
+
+00:01:20.325 --> 00:01:22.267
+pi0 · Full fine-tuning (RTC) | train 100 | episode 45 | success | 8x
