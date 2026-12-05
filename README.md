@@ -26,7 +26,7 @@
 | 模型与微调方式 | 25 条训练轨迹 | 50 条训练轨迹 | 100 条训练轨迹 | 150 条训练轨迹 |
 |---|---|---|---|---|
 | **π0 · Full fine-tuning** | — | — | **38/46（82.6%，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi0_full_ep100_rtc_preview.gif" alt="pi0 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4) | — |
-| **π0.5 · Full fine-tuning** | **37/50（74.0%，视频初评，远程 `rtc_guided`）**<br>[逐回合判定与口径](docs/rollout_results/pi05_full_ep25_rtc_2026-12-04.md) | — | **49/49（100.0% · 全场最佳，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep100_rtc_preview.gif" alt="pi0.5 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4) | — |
+| **π0.5 · Full fine-tuning** | **37/50（74.0%，视频初评，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep025_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep025_rtc_preview.gif" alt="pi0.5 全量微调 25 条训练轨迹" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep025_rtc_8x.mp4) · [逐回合判定](docs/rollout_results/pi05_full_ep25_rtc_2026-12-04.md) | — | **49/49（100.0% · 全场最佳，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep100_rtc_preview.gif" alt="pi0.5 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4) | — |
 
 **结论**：
 
