@@ -13,7 +13,7 @@ from lerobot_teleoperator_uarm import UArm, UArmConfig
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    config = json.loads((root / "examples/franka_real.json").read_text())
+    config = json.loads((root.parent / "configs/teleop/franka_real.json").read_text())
     preflight = json.loads((root / "calibration/preflight_pose_2026-11-27_02.json").read_text())
     previous_q = preflight["reference"]["franka_q_rad"]
     leader_args = {key: value for key, value in config["teleop"].items() if key != "type"}

@@ -219,7 +219,7 @@ def test_default_targets_are_not_clipped_and_velocity_uses_safe_default():
     target[0] = 2.8  # Outside the previous software range and > 0.05 rad from q.
     assert session.send_target(target) == target
     assert handler.targets[-1] == target
-    assert handler_type.configurations[0].maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
+    assert handler_type.configurations[0].maximum_joint_velocities == [0.6, 0.6, 0.6, 0.6, 1.2, 0.6, 1.2]
     session.disconnect()
 
 
@@ -229,7 +229,7 @@ def test_default_hold_satisfies_variable_rate_startup_velocity_requirement():
     session.connect()
     assert session.hold() == _MOCK_Q
     assert handler.targets == [_MOCK_Q]
-    assert handler_type.configurations[0].maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
+    assert handler_type.configurations[0].maximum_joint_velocities == [0.6, 0.6, 0.6, 0.6, 1.2, 0.6, 1.2]
     assert session.get_state()["active"]
     session.stop()
     session.disconnect()

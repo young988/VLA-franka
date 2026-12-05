@@ -149,7 +149,8 @@ def test_joint_targets_are_radians_and_return_the_applied_action(robot_factory):
 def test_default_targets_are_not_clipped_or_restricted_to_old_conservative_range(robot_factory):
     robot = robot_factory(use_gripper=False)
     assert robot.config.max_relative_target is None
-    assert robot.config.maximum_joint_velocities == [0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8]
+    assert robot.config.maximum_joint_velocities == [0.6, 0.6, 0.6, 0.6, 1.2, 0.6, 1.2]
+    assert robot.config.maximum_joint_acceleration == 1.5
     assert robot.config.joint_lower_limits is None
     assert robot.config.joint_upper_limits is None
     robot.connect()
@@ -241,9 +242,9 @@ def test_invalid_actions_are_rejected_atomically(robot_factory, mutation):
     assert robot.get_observation() == before
 
 
-@pytest.mark.parametrize("width", [-0.001, 0.081, float("nan"), float("inf")])
-def test_invalid_gripper_width_cannot_move_arm(robot_factory, width):
-    robot = robot_factory(use_gripper=True)
+@pytest.mark.parametrize("width", [-0.001, 0.082, float("nan"), float("inf")])
+def test_strict_invalid_gripper_width_cannot_move_arm(robot_factory, width):
+    robot = robot_factory(use_gripper=True, clamp_gripper_width=False)
     robot.connect()
     before = robot.get_observation()
     action = dict(before)
@@ -252,6 +253,16 @@ def test_invalid_gripper_width_cannot_move_arm(robot_factory, width):
     with pytest.raises(ValueError):
         robot.send_action(action)
     assert robot.get_observation() == before
+
+
+@pytest.mark.parametrize("width, expected", [(-0.001, 0.0), (0.082, 0.08)])
+def test_default_gripper_width_clamps_finite_predictions(robot_factory, width, expected):
+    robot = robot_factory(use_gripper=True, gripper_binarize=False)
+    robot.connect()
+    action = robot.get_observation()
+    action["gripper.pos"] = width
+    accepted = robot.send_action(action)
+    assert accepted["gripper.pos"] == pytest.approx(expected)
 
 
 def test_gripper_position_is_full_width_in_metres(robot_factory):

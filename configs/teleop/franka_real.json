@@ -1,0 +1,78 @@
+{
+  "robot": {
+    "type": "franka",
+    "id": "fr3",
+    "robot_ip": "172.16.0.2",
+    "mock": false,
+    "read_only": false,
+    "connection_timeout": 15.0,
+    "maximum_joint_velocities": null,
+    "maximum_joint_acceleration": 4.0,
+    "use_gripper": true,
+    "cameras": {},
+    "gripper_timeout": 10.0,
+    "gripper_mode": "grasp",
+    "gripper_speed": 0.08,
+    "gripper_epsilon_inner": 0.005,
+    "gripper_epsilon_outer": 0.08,
+    "gripper_ignore_stream_failures": true
+  },
+  "teleop": {
+    "type": "uarm",
+    "id": "uarm_fr3_reference_2026_11_27_01",
+    "mock": false,
+    "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0",
+    "backend": "zhonglin",
+    "calibration_dir": "/home/young/VLA/lerobot_teleoperator_uarm/calibration/franka_reference_2026-11-27_01",
+    "servo_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "joint_signs": [
+      1,
+      1,
+      1,
+      -1,
+      1,
+      1,
+      1
+    ],
+    "joint_scales": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "joint_offsets": [
+      -0.027048571035265923,
+      -1.2089327573776245,
+      -0.008645793423056602,
+      -2.87705659866333,
+      -0.06144280359148979,
+      2.4985125064849854,
+      0.8869326710700989
+    ],
+    "position_unit": "rad",
+    "release_torque": true,
+    "gripper_servo_id": 7,
+    "gripper_closed_raw": 954,
+    "gripper_open_raw": 1354,
+    "gripper_output_closed": 0.0,
+    "gripper_output_open": 0.08,
+    "gripper_mode": "threshold",
+    "gripper_close_threshold": 0.45,
+    "gripper_open_threshold": 0.65,
+    "gripper_startup_threshold": 0.1
+  },
+  "fps": 30,
+  "teleop_time_s": 600,
+  "display_data": false
+}

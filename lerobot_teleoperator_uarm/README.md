@@ -86,7 +86,7 @@ PY
 
 ```bash
 lerobot-uarm-init \
-  --config_path=/home/young/VLA/lerobot_teleoperator_uarm/examples/franka_real.json
+  --config_path=/home/young/VLA/configs/teleop/franka_real.json
 ```
 
 对齐完成后再启动遥操或录制：
@@ -123,10 +123,10 @@ lerobot-teleoperate \
 
 ```bash
 lerobot-teleoperate \
-  --config_path=/home/young/VLA/lerobot_teleoperator_uarm/examples/franka_mock.json
+  --config_path=/home/young/VLA/configs/teleop/franka_mock.json
 
 lerobot-record \
-  --config_path=/home/young/VLA/lerobot_teleoperator_uarm/examples/franka_mock_record.json
+  --config_path=/home/young/VLA/configs/teleop/franka_mock_record.json
 ```
 
 录制示例保存 1 个本地 episode，关闭 Hub 上传；重复运行需使用新的

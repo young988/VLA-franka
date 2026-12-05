@@ -9,10 +9,10 @@ from lerobot_teleoperator_uarm import UArmConfig, init
 
 def test_load_configs_accepts_teleop_and_record_json_with_overrides(tmp_path):
     franka = pytest.importorskip("lerobot_robot_franka")
-    examples = Path(__file__).resolve().parents[1] / "examples"
+    configs = Path(__file__).resolve().parents[2] / "configs/teleop"
     for name in ("franka_mock.json", "franka_mock_record.json", "franka_real_record.json"):
         teleop_cfg, robot_cfg = init._load_configs(
-            examples / name,
+            configs / name,
             ["--robot.robot_ip=192.0.2.9", f"--teleop.calibration_dir={tmp_path}"],
         )
         assert isinstance(teleop_cfg, UArmConfig)
@@ -60,11 +60,11 @@ def test_init_cli_entrypoint_with_mock_config_file(tmp_path, capsys):
     import json
 
     pytest.importorskip("lerobot_robot_franka")
-    examples = Path(__file__).resolve().parents[1] / "examples"
+    configs = Path(__file__).resolve().parents[2] / "configs/teleop"
     rc = init.main(
         [
             "--config_path",
-            str(examples / "franka_mock.json"),
+            str(configs / "franka_mock.json"),
             f"--teleop.calibration_dir={tmp_path}",
             "--samples",
             "2",

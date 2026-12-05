@@ -1,0 +1,426 @@
+{
+  "id": "pi05_full_ep25_rtc",
+  "model": "pi0.5 full fine-tuning, training episodes 0-24",
+  "source_dataset": "/media/young/D4782ECD782EAE642/rollout_dataset/pi05_full_ep25_rtc",
+  "assessment": "preliminary visual review, no dataset success labels or operator tally",
+  "criterion": "tape visibly deposited in box by recorded episode end",
+  "rollouts": 50,
+  "frames": 21656,
+  "recorded_duration_s": 721.867,
+  "mean_episode_s": 14.437,
+  "median_episode_s": 14.267,
+  "success": 37,
+  "failure": 13,
+  "uncertain": 0,
+  "visual_success_rate": 0.74,
+  "success_episodes": [
+    0,
+    1,
+    3,
+    5,
+    6,
+    8,
+    11,
+    12,
+    14,
+    15,
+    17,
+    18,
+    19,
+    20,
+    22,
+    23,
+    25,
+    26,
+    27,
+    28,
+    29,
+    31,
+    32,
+    33,
+    34,
+    35,
+    37,
+    38,
+    39,
+    40,
+    41,
+    43,
+    45,
+    46,
+    47,
+    48,
+    49
+  ],
+  "failure_episodes": [
+    2,
+    4,
+    7,
+    9,
+    10,
+    13,
+    16,
+    21,
+    24,
+    30,
+    36,
+    42,
+    44
+  ],
+  "failure_modes": {
+    "tape_outside_box_at_end": 12,
+    "box_empty_after_attempt": 1
+  },
+  "episodes": [
+    {
+      "episode": 0,
+      "frames": 426,
+      "duration_s": 14.2,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 1,
+      "frames": 424,
+      "duration_s": 14.133,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 2,
+      "frames": 354,
+      "duration_s": 11.8,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 3,
+      "frames": 425,
+      "duration_s": 14.167,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 4,
+      "frames": 298,
+      "duration_s": 9.933,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 5,
+      "frames": 445,
+      "duration_s": 14.833,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 6,
+      "frames": 475,
+      "duration_s": 15.833,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 7,
+      "frames": 346,
+      "duration_s": 11.533,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 8,
+      "frames": 458,
+      "duration_s": 15.267,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 9,
+      "frames": 325,
+      "duration_s": 10.833,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 10,
+      "frames": 305,
+      "duration_s": 10.167,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 11,
+      "frames": 372,
+      "duration_s": 12.4,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 12,
+      "frames": 445,
+      "duration_s": 14.833,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 13,
+      "frames": 699,
+      "duration_s": 23.3,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 14,
+      "frames": 349,
+      "duration_s": 11.633,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 15,
+      "frames": 442,
+      "duration_s": 14.733,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 16,
+      "frames": 449,
+      "duration_s": 14.967,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 17,
+      "frames": 434,
+      "duration_s": 14.467,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 18,
+      "frames": 438,
+      "duration_s": 14.6,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 19,
+      "frames": 389,
+      "duration_s": 12.967,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 20,
+      "frames": 444,
+      "duration_s": 14.8,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 21,
+      "frames": 287,
+      "duration_s": 9.567,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 22,
+      "frames": 364,
+      "duration_s": 12.133,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 23,
+      "frames": 436,
+      "duration_s": 14.533,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 24,
+      "frames": 280,
+      "duration_s": 9.333,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 25,
+      "frames": 434,
+      "duration_s": 14.467,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 26,
+      "frames": 462,
+      "duration_s": 15.4,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 27,
+      "frames": 425,
+      "duration_s": 14.167,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 28,
+      "frames": 443,
+      "duration_s": 14.767,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 29,
+      "frames": 467,
+      "duration_s": 15.567,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 30,
+      "frames": 277,
+      "duration_s": 9.233,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 31,
+      "frames": 429,
+      "duration_s": 14.3,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 32,
+      "frames": 440,
+      "duration_s": 14.667,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 33,
+      "frames": 395,
+      "duration_s": 13.167,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 34,
+      "frames": 448,
+      "duration_s": 14.933,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 35,
+      "frames": 462,
+      "duration_s": 15.4,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 36,
+      "frames": 317,
+      "duration_s": 10.567,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 37,
+      "frames": 408,
+      "duration_s": 13.6,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 38,
+      "frames": 423,
+      "duration_s": 14.1,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 39,
+      "frames": 387,
+      "duration_s": 12.9,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 40,
+      "frames": 483,
+      "duration_s": 16.1,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 41,
+      "frames": 501,
+      "duration_s": 16.7,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 42,
+      "frames": 427,
+      "duration_s": 14.233,
+      "visual_outcome": "failure",
+      "failure_mode": "box_empty_after_attempt"
+    },
+    {
+      "episode": 43,
+      "frames": 356,
+      "duration_s": 11.867,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 44,
+      "frames": 852,
+      "duration_s": 28.4,
+      "visual_outcome": "failure",
+      "failure_mode": "tape_outside_box_at_end"
+    },
+    {
+      "episode": 45,
+      "frames": 445,
+      "duration_s": 14.833,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 46,
+      "frames": 371,
+      "duration_s": 12.367,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 47,
+      "frames": 406,
+      "duration_s": 13.533,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 48,
+      "frames": 487,
+      "duration_s": 16.233,
+      "visual_outcome": "success",
+      "failure_mode": null
+    },
+    {
+      "episode": 49,
+      "frames": 1002,
+      "duration_s": 33.4,
+      "visual_outcome": "success",
+      "failure_mode": null
+    }
+  ]
+}

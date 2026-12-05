@@ -10,7 +10,6 @@
 /dataset/
 /datasets/
 /outputs/
-/scripts/
 /fr3_table_sim/calib_eye_in_hand/
 /handeye_calibration/samples/
 /.agents/backups/
@@ -20,6 +19,11 @@ fr3_table_sim/results.json
 fr3_table_sim/real_*_results.json
 fr3_table_sim/real_perception.json
 fr3_table_sim/.robot_calibration.json
+# Local machine settings and credentials
+/.aws
+/.env
+/.env.*
+!/configs/**/*.example.env
 *.mp4
 !docs/media/**/*.mp4
 *.parquet

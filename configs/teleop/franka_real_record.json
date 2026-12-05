@@ -93,8 +93,8 @@
   },
   "dataset": {
     "repo_id": "local/franka_pick_place",
-    "root": "/home/young/VLA/dataset/franka/pick_place/tape_02",
-    "single_task": "Pick up the tape and place it in the box.",
+    "root": "/home/young/VLA/dataset/franka/pick_place/five_objects",
+    "single_task": "Pick up and place all the objects into the box",
     "fps": 30,
     "episode_time_s": 60,
     "reset_time_s": 60,

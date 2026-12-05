@@ -14,8 +14,8 @@ JOINT_NAMES = tuple(f"joint_{i}.pos" for i in range(1, 8))
 # https://frankarobotics.github.io/docs/robot_specifications.html
 FR3_MAX_JOINT_VELOCITIES = (2.62, 2.62, 2.62, 2.62, 5.26, 4.18, 5.26)
 # Safe default joint velocity cap [rad/s] for tabletop manipulation / rollout.
-FR3_DEFAULT_JOINT_VELOCITIES = (0.4, 0.4, 0.4, 0.4, 0.8, 0.4, 0.8)
-FR3_DEFAULT_JOINT_ACCELERATION = 1.0  # rad/s²
+FR3_DEFAULT_JOINT_VELOCITIES = (0.6, 0.6, 0.6, 0.6, 1.2, 0.6, 1.2)
+FR3_DEFAULT_JOINT_ACCELERATION = 1.5  # rad/s²
 # Nominal FR3 limits used ONLY by the software mock. On hardware the native
 # controller enforces the actual robot's limits, not a table embedded here.
 # https://frankarobotics.github.io/docs/robot_specifications.html
