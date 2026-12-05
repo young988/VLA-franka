@@ -42,18 +42,28 @@
 
 ## 目录
 
-| 路径 | 用途 |
-| --- | --- |
-| `configs/` | Conda 环境、遥操及 HIL-SERL 配置 |
-| `lerobot_robot_franka/` | FR3 LeRobot Robot 插件与检查命令 |
-| `lerobot_teleoperator_uarm/` | U-Arm Teleoperator 插件与校准记录 |
-| `fr3_table_sim/` | MuJoCo 工作台、标定与抓取评测 |
-| `scripts/` | 环境安装、训练和队列脚本 |
-| `patches/` | LeRobot 上游适配补丁 |
-| `docs/` | 操作手册、实验报告与视频 |
-| `dataset/`、`outputs/` | 本地数据与运行产物，Git 忽略 |
+与远程 `main` 分支的跟踪文件一致：
 
-`lerobot/` 和 `libfranka/` 是独立的上游源码检出，Git 忽略。`fr3_table_sim/.robot_calibration.json` 是本机标定结果，也不纳入版本管理；仿真与实机不能共用它。
+```text
+VLA/
+├── .agents/                    # 单臂控制与手眼标定 Skill
+├── .gitignore                  # 本地数据和运行产物忽略规则
+├── configs/                    # environment.yml、teleop/、hilserl/、remote_inference/
+├── docs/                       # RUNBOOK.md、VLA_REFERENCES.md、media/、rollout_results/
+├── fr3_table_sim/              # MuJoCo 工作台、标定与抓取评测
+├── handeye_calibration/        # 手眼标定算法与示例
+├── lerobot_robot_franka/       # FR3 Robot 插件
+├── lerobot_teleoperator_uarm/  # U-Arm Teleoperator 插件
+├── patches/                    # LeRobot 上游适配补丁
+├── scripts/                    # 环境安装与训练脚本
+├── AGENTS.md                   # 工作区约定
+├── ENVIRONMENT.md              # 环境说明
+├── EXPERIMENT_LOG.md           # 实验日志
+├── LICENSE
+└── README.md
+```
+
+本地的 `dataset/`、`outputs/`、上游源码检出 `lerobot/` 与 `libfranka/` 均被 Git 忽略，因此不在远程目录中。`fr3_table_sim/.robot_calibration.json` 是本机标定结果，不纳入版本管理；仿真与实机不能共用它。
 
 ## 安装
 
