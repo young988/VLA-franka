@@ -23,12 +23,16 @@
 
 ### π0 / π0.5
 
-| 模型与微调方式 | 50 条轨迹 | 100 条轨迹 | 150 条轨迹 |
-|---|---|---|---|
-| **π0 · Full fine-tuning** | — | **38/46（82.6%，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi0_full_ep100_rtc_preview.gif" alt="pi0 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4) | — |
-| **π0.5 · Full fine-tuning** | — | **49/49（100.0% · 全场最佳，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep100_rtc_preview.gif" alt="pi0.5 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4) | — |
+| 模型与微调方式 | 25 条训练轨迹 | 50 条训练轨迹 | 100 条训练轨迹 | 150 条训练轨迹 |
+|---|---|---|---|---|
+| **π0 · Full fine-tuning** | — | — | **38/46（82.6%，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi0_full_ep100_rtc_preview.gif" alt="pi0 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi0_full_ep100_rtc_8x.mp4) | — |
+| **π0.5 · Full fine-tuning** | **37/50（74.0%，视频初评，远程 `rtc_guided`）**<br>[逐回合判定与口径](docs/rollout_results/pi05_full_ep25_rtc_2026-12-04.md) | — | **49/49（100.0% · 全场最佳，远程 `rtc_guided`）**<br><a href="docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4"><img src="docs/media/rollouts/pi05_full_ep100_rtc_preview.gif" alt="pi0.5 Full fine-tuning 100 rtc_guided" width="240" /></a><br>[完整 8× 视频](docs/media/rollouts/pi05_full_ep100_rtc_8x.mp4) | — |
 
-**结论**：和dream machine的微调报告基本一致，SmolVLA全量微调效果最好，expert_only由于VLM没有微调，定位精度很差，基本没有正确运动趋势，但是二者生成的动作和示范数据都很像，生成动作比较规范；LoRA 微调在 50/100/150 条轨迹上的实机测试均基本为 `0/10`（0.0%），未能完成有效抓取。ACT主要失败形式是末端无法对准，导致成功率没有因为数据量提升而上去，但是再加入HG-dagger后效果有很大提升，基本上再第二轮的时候都学会了对齐抓准，从第二轮dagger开始，基本都是运动轨迹不对导致的失败,第三轮dagger结果表明ACT在这个任务下的成功率上线应该就在80%左右。
+**结论**：
+
+1. 和dream machine的微调报告基本一致，SmolVLA全量微调效果最好，expert_only由于VLM没有微调，定位精度很差，基本没有正确运动趋势，但是二者生成的动作和示范数据都很像，生成动作比较规范；LoRA 微调在 50/100/150 条轨迹上的实机测试均基本为 `0/10`（0.0%），未能完成有效抓取,基本没学到东西。
+2. ACT主要失败形式是末端无法对准，导致成功率没有因为数据量提升而上去，但是再加入HG-dagger后效果有很大提升，基本上再第二轮的时候都学会了对齐抓准，从第二轮dagger开始，基本都是位置识别不对导致的失败,第三轮dagger结果表明ACT在这个任务下的成功率上线应该就在80%左右。
+3. π0 与 π0.5 的 100 条训练轨迹实验分别记录为 38/46 和 49/49。π0.5 后续仅用前 25 条轨迹全量微调，在 50 回合真机 rollout 中视频初评为 37/50（74.0%），
 
 ---
 
