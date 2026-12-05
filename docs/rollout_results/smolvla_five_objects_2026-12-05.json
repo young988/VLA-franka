@@ -1,0 +1,172 @@
+{
+  "id": "smolvla_five_objects_2026-12-05",
+  "model": "SmolVLA full fine-tuning, five_objects 100 training episodes",
+  "source_dataset": "/media/young/D4782ECD782EAE642/rollout_dataset/smolvla_five_objects",
+  "assessment": "operator reported 5 successes among episodes 0-19; final saved episode 20 excluded from scoring; individual success episode indices not supplied",
+  "criterion": "all five objects placed into the box",
+  "metadata_task_text": "Pick up and place all the objects into the box.",
+  "saved_rollouts": 21,
+  "scored_rollouts": 20,
+  "excluded_episode_index": 20,
+  "saved_frames": 39313,
+  "scored_frames": 38225,
+  "fps": 30,
+  "saved_recorded_duration_s": 1310.433,
+  "scored_recorded_duration_s": 1274.167,
+  "mean_scored_episode_s": 63.708,
+  "median_scored_episode_s": 63.117,
+  "success": 5,
+  "failure": 15,
+  "unscored": 1,
+  "operator_reported_success_rate": 0.25,
+  "success_episode_indices": null,
+  "episodes": [
+    {
+      "episode": 0,
+      "frames": 2238,
+      "duration_s": 74.6,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 1,
+      "frames": 1768,
+      "duration_s": 58.933,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 2,
+      "frames": 2490,
+      "duration_s": 83.0,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 3,
+      "frames": 1856,
+      "duration_s": 61.867,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 4,
+      "frames": 1514,
+      "duration_s": 50.467,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 5,
+      "frames": 1601,
+      "duration_s": 53.367,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 6,
+      "frames": 2489,
+      "duration_s": 82.967,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 7,
+      "frames": 1689,
+      "duration_s": 56.3,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 8,
+      "frames": 1931,
+      "duration_s": 64.367,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 9,
+      "frames": 2490,
+      "duration_s": 83.0,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 10,
+      "frames": 1451,
+      "duration_s": 48.367,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 11,
+      "frames": 1070,
+      "duration_s": 35.667,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 12,
+      "frames": 2172,
+      "duration_s": 72.4,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 13,
+      "frames": 1632,
+      "duration_s": 54.4,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 14,
+      "frames": 2276,
+      "duration_s": 75.867,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 15,
+      "frames": 2181,
+      "duration_s": 72.7,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 16,
+      "frames": 1149,
+      "duration_s": 38.3,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 17,
+      "frames": 1668,
+      "duration_s": 55.6,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 18,
+      "frames": 2068,
+      "duration_s": 68.933,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 19,
+      "frames": 2492,
+      "duration_s": 83.067,
+      "included_in_score": true,
+      "individual_outcome": "not_recorded"
+    },
+    {
+      "episode": 20,
+      "frames": 1088,
+      "duration_s": 36.267,
+      "included_in_score": false,
+      "individual_outcome": "not_recorded"
+    }
+  ]
+}

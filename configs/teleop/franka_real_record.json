@@ -93,8 +93,8 @@
   },
   "dataset": {
     "repo_id": "local/franka_pick_place",
-    "root": "/home/young/VLA/dataset/franka/pick_place/five_objects",
-    "single_task": "Pick up and place all the objects into the box",
+    "root": "/home/young/VLA/dataset/franka/pick_place/three_cups_stack",
+    "single_task": "Stack three cups and put them in the box",
     "fps": 30,
     "episode_time_s": 60,
     "reset_time_s": 60,

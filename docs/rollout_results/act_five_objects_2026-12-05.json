@@ -1,0 +1,81 @@
+{
+  "id": "act_five_objects_2026-12-05",
+  "model": "ACT, five_objects task, 100 training episodes",
+  "source_dataset": "outputs/rollouts/act_five_objects",
+  "assessment": "operator reported 0/10 successful; ineffective grasping; no independent full-video audit",
+  "criterion": "all five objects placed into box",
+  "metadata_task_text": "Pick up the tape and place it in the box.",
+  "metadata_warning": "Dataset task text says tape pick-and-place, but recorded front-view video shows five objects; cause of mismatch is unknown.",
+  "rollouts": 10,
+  "frames": 4938,
+  "fps": 30,
+  "recorded_duration_s": 164.6,
+  "mean_episode_s": 16.46,
+  "median_episode_s": 10.417,
+  "success": 0,
+  "failure": 10,
+  "uncertain": 0,
+  "operator_reported_success_rate": 0.0,
+  "episodes": [
+    {
+      "episode": 0,
+      "frames": 1778,
+      "duration_s": 59.267,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 1,
+      "frames": 934,
+      "duration_s": 31.133,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 2,
+      "frames": 348,
+      "duration_s": 11.6,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 3,
+      "frames": 305,
+      "duration_s": 10.167,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 4,
+      "frames": 573,
+      "duration_s": 19.1,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 5,
+      "frames": 320,
+      "duration_s": 10.667,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 6,
+      "frames": 179,
+      "duration_s": 5.967,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 7,
+      "frames": 162,
+      "duration_s": 5.4,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 8,
+      "frames": 179,
+      "duration_s": 5.967,
+      "operator_reported_outcome": "failure"
+    },
+    {
+      "episode": 9,
+      "frames": 160,
+      "duration_s": 5.333,
+      "operator_reported_outcome": "failure"
+    }
+  ]
+}

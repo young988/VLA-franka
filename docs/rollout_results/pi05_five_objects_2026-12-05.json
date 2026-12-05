@@ -1,0 +1,294 @@
+{
+  "id": "pi05_five_objects_2026-12-05",
+  "model": "pi0.5 full fine-tuning, five_objects 100 training episodes, checkpoint 041791",
+  "source_dataset": "/media/young/D4782ECD782EAE642/rollout_dataset/pi05_five_objects",
+  "assessment": "operator reported all saved episodes successful; dataset contains no success labels; no independent full-video audit",
+  "criterion": "all objects placed into the box",
+  "rollouts": 39,
+  "frames": 64938,
+  "fps": 30,
+  "recorded_duration_s": 2164.6,
+  "mean_episode_s": 55.503,
+  "median_episode_s": 51.9,
+  "success": 39,
+  "failure": 0,
+  "uncertain": 0,
+  "operator_reported_success_rate": 1.0,
+  "success_episodes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38
+  ],
+  "episodes": [
+    {
+      "episode": 0,
+      "frames": 1141,
+      "duration_s": 38.033,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 1,
+      "frames": 1354,
+      "duration_s": 45.133,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 2,
+      "frames": 1393,
+      "duration_s": 46.433,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 3,
+      "frames": 1981,
+      "duration_s": 66.033,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 4,
+      "frames": 1401,
+      "duration_s": 46.7,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 5,
+      "frames": 2445,
+      "duration_s": 81.5,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 6,
+      "frames": 1462,
+      "duration_s": 48.733,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 7,
+      "frames": 1890,
+      "duration_s": 63.0,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 8,
+      "frames": 1098,
+      "duration_s": 36.6,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 9,
+      "frames": 1367,
+      "duration_s": 45.567,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 10,
+      "frames": 1180,
+      "duration_s": 39.333,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 11,
+      "frames": 1694,
+      "duration_s": 56.467,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 12,
+      "frames": 1352,
+      "duration_s": 45.067,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 13,
+      "frames": 1690,
+      "duration_s": 56.333,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 14,
+      "frames": 1557,
+      "duration_s": 51.9,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 15,
+      "frames": 1381,
+      "duration_s": 46.033,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 16,
+      "frames": 1984,
+      "duration_s": 66.133,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 17,
+      "frames": 1752,
+      "duration_s": 58.4,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 18,
+      "frames": 2320,
+      "duration_s": 77.333,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 19,
+      "frames": 1204,
+      "duration_s": 40.133,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 20,
+      "frames": 1045,
+      "duration_s": 34.833,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 21,
+      "frames": 1266,
+      "duration_s": 42.2,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 22,
+      "frames": 2250,
+      "duration_s": 75.0,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 23,
+      "frames": 1489,
+      "duration_s": 49.633,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 24,
+      "frames": 1746,
+      "duration_s": 58.2,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 25,
+      "frames": 1979,
+      "duration_s": 65.967,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 26,
+      "frames": 1390,
+      "duration_s": 46.333,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 27,
+      "frames": 1250,
+      "duration_s": 41.667,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 28,
+      "frames": 2049,
+      "duration_s": 68.3,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 29,
+      "frames": 1777,
+      "duration_s": 59.233,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 30,
+      "frames": 1661,
+      "duration_s": 55.367,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 31,
+      "frames": 2072,
+      "duration_s": 69.067,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 32,
+      "frames": 1506,
+      "duration_s": 50.2,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 33,
+      "frames": 2244,
+      "duration_s": 74.8,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 34,
+      "frames": 2483,
+      "duration_s": 82.767,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 35,
+      "frames": 1472,
+      "duration_s": 49.067,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 36,
+      "frames": 1928,
+      "duration_s": 64.267,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 37,
+      "frames": 1319,
+      "duration_s": 43.967,
+      "operator_reported_outcome": "success"
+    },
+    {
+      "episode": 38,
+      "frames": 2366,
+      "duration_s": 78.867,
+      "operator_reported_outcome": "success"
+    }
+  ]
+}
