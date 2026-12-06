@@ -1,35 +1,60 @@
-"""Train a class-balanced HIL-SERL reward classifier on local/franka_hilserl_tape_15."""
+"""Train a class-balanced HIL-SERL reward classifier on a 10 Hz HIL-SERL dataset."""
 
+import argparse
 from pathlib import Path
 import shutil
 
 import torch
-import torch.nn.functional as F
 from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from lerobot.configs.types import FeatureType, PolicyFeature
+from lerobot.datasets.dataset_metadata import LeRobotDatasetMetadata
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.rewards.classifier.configuration_classifier import RewardClassifierConfig
 from lerobot.rewards.classifier.modeling_classifier import Classifier
 
-DS_ROOT = Path("/home/young/VLA/dataset/franka/hilserl_tape_demos_15")
-OUT_DIR = Path("/home/young/VLA/outputs/train/franka_hilserl_reward_classifier/checkpoints/last/pretrained_model")
+DEFAULT_DS_ROOT = Path("/home/young/VLA/dataset/franka/hilserl_three_cups_demos_15")
+DEFAULT_REPO_ID = "local/franka_hilserl_three_cups_15"
+DEFAULT_OUT_DIR = Path(
+    "/home/young/VLA/outputs/train/franka_hilserl_reward_classifier/checkpoints/last/pretrained_model"
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ds-root", type=Path, default=DEFAULT_DS_ROOT)
+    parser.add_argument("--repo-id", type=str, default=DEFAULT_REPO_ID)
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--num-episodes", type=int, default=None)
+    parser.add_argument("--eval-count", type=int, default=3)
+    parser.add_argument("--steps", type=int, default=400)
+    return parser.parse_args()
 
 
 def main() -> None:
-    if OUT_DIR.parent.parent.parent.exists():
-        shutil.rmtree(OUT_DIR.parent.parent.parent)
+    args = parse_args()
+    ds_root = args.ds_root
+    out_dir = args.out_dir
+    num_episodes = args.num_episodes
+    if num_episodes is None:
+        num_episodes = LeRobotDatasetMetadata(args.repo_id, root=ds_root).total_episodes
+    eval_count = min(args.eval_count, max(1, num_episodes // 4))
+    train_eps = list(range(num_episodes - eval_count))
+    eval_eps = list(range(num_episodes - eval_count, num_episodes))
+
+    if out_dir.parent.parent.parent.exists():
+        shutil.rmtree(out_dir.parent.parent.parent)
 
     train_ds = LeRobotDataset(
-        "local/franka_hilserl_tape_15",
-        root=DS_ROOT,
-        episodes=list(range(12)),
+        args.repo_id,
+        root=ds_root,
+        episodes=train_eps,
         video_backend="pyav",
     )
     eval_ds = LeRobotDataset(
-        "local/franka_hilserl_tape_15",
-        root=DS_ROOT,
-        episodes=[12, 13, 14],
+        args.repo_id,
+        root=ds_root,
+        episodes=eval_eps,
         video_backend="pyav",
     )
 
@@ -45,7 +70,7 @@ def main() -> None:
         model_name="microsoft/resnet-18",
         trust_remote_code=False,
         model_type="cnn",
-        num_cameras=2,
+        num_cameras=1,
         num_classes=2,
         hidden_dim=256,
         dropout_rate=0.1,
@@ -53,7 +78,6 @@ def main() -> None:
         device="cuda",
         input_features={
             "observation.images.front": PolicyFeature(type=FeatureType.VISUAL, shape=(3, 128, 128)),
-            "observation.images.wrist": PolicyFeature(type=FeatureType.VISUAL, shape=(3, 128, 128)),
         },
         push_to_hub=False,
     )
@@ -61,12 +85,11 @@ def main() -> None:
     opt = torch.optim.AdamW(clf.parameters(), lr=1e-4, weight_decay=0.01)
 
     step = 0
-    max_steps = 250
+    max_steps = args.steps
     while step < max_steps:
         for batch in loader:
             batch_cuda = {
                 "observation.images.front": batch["observation.images.front"].to("cuda"),
-                "observation.images.wrist": batch["observation.images.wrist"].to("cuda"),
                 "next.reward": batch["next.reward"].to("cuda"),
             }
             loss, _ = clf(batch_cuda)
@@ -89,21 +112,20 @@ def main() -> None:
             continue
         xs = [
             item["observation.images.front"].unsqueeze(0).to("cuda"),
-            item["observation.images.wrist"].unsqueeze(0).to("cuda"),
         ]
         with torch.no_grad():
             p = float(clf.predict(xs).probabilities.squeeze().item())
         (pos_probs if rew > 0.5 else neg_probs).append(p)
 
-    print("Held-out positive (ep12-14 end) probs:", [round(x, 4) for x in pos_probs])
+    print(f"Held-out positive (ep{eval_eps[0]}-{eval_eps[-1]} end) probs:", [round(x, 4) for x in pos_probs])
     print(
         f"Held-out negative sample probs (n={len(neg_probs)}): "
         f"min={min(neg_probs):.4f}, max={max(neg_probs):.4f}, mean={sum(neg_probs)/len(neg_probs):.4f}"
     )
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    clf.save_pretrained(OUT_DIR)
-    print("Saved reward classifier to:", OUT_DIR)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    clf.save_pretrained(out_dir)
+    print("Saved reward classifier to:", out_dir)
 
 
 if __name__ == "__main__":

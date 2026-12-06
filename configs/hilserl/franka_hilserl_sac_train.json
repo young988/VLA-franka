@@ -1,6 +1,6 @@
 {
-  "output_dir": "/home/young/VLA/outputs/train/franka_hilserl_sac",
-  "job_name": "franka_hilserl_sac",
+  "output_dir": "/home/young/VLA/outputs/train/franka_hilserl_sac_ee3d",
+  "job_name": "franka_hilserl_sac_ee3d",
   "resume": false,
   "seed": 1000,
   "batch_size": 32,
@@ -11,8 +11,8 @@
   "save_checkpoint": true,
   "env_eval_freq": 0,
   "dataset": {
-    "repo_id": "local/franka_hilserl_tape_15",
-    "root": "/home/young/VLA/dataset/franka/hilserl_tape_demos_15",
+    "repo_id": "local/franka_hilserl_ee3d_15",
+    "root": "/home/young/VLA/dataset/franka/hilserl_ee3d_demos",
     "video_backend": "pyav"
   },
   "policy": {
@@ -23,7 +23,7 @@
     "freeze_vision_encoder": true,
     "image_encoder_hidden_dim": 32,
     "shared_encoder": true,
-    "num_discrete_actions": null,
+    "num_discrete_actions": 3,
     "image_embedding_pooling_dim": 8,
     "state_encoder_hidden_dim": 256,
     "latent_dim": 256,
@@ -59,7 +59,7 @@
     "output_features": {
       "action": {
         "type": "ACTION",
-        "shape": [8]
+        "shape": [3]
       }
     },
     "dataset_stats": {
@@ -72,12 +72,12 @@
         "std": [0.229, 0.224, 0.225]
       },
       "observation.state": {
-        "min": [-0.90, -1.26, -0.50, -2.93, -0.18, 1.95, 0.23, 0.0],
-        "max": [0.72, 0.88, 0.20, -1.35, 0.20, 3.12, 1.06, 0.0805]
+        "min": [-0.7807, -1.2054, -0.5346, -2.8963, -0.1306, 2.2887, 0.4279, 0.0],
+        "max": [0.5029, 0.4753, 0.4304, -2.1871, 0.1452, 2.9490, 1.2358, 0.0805]
       },
       "action": {
-        "min": [-0.90, -1.26, -0.50, -2.93, -0.18, 1.95, 0.23, 0.0],
-        "max": [0.72, 0.88, 0.20, -1.35, 0.20, 3.12, 1.06, 0.0805]
+        "min": [-1.0, -1.0, -1.0],
+        "max": [1.0, 1.0, 1.0]
       }
     },
     "push_to_hub": false
@@ -99,51 +99,34 @@
   "env": {
     "type": "gym_manipulator",
     "name": "real_robot",
-    "task": "Pick up the tape and place it in the box.",
+    "task": "Stack three cups and put them in the box",
     "fps": 10,
     "robot": {
       "type": "franka",
       "robot_ip": "172.16.0.2",
-      "use_gripper": true
+      "use_gripper": true,
+      "maximum_joint_velocities": null,
+      "maximum_joint_acceleration": 4.0,
+      "gripper_binarize_debounce_steps": 1
     },
     "teleop": {
-      "type": "uarm_ee",
-      "id": "uarm_fr3_reference_2026_11_27_01",
-      "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0",
-      "backend": "zhonglin",
-      "calibration_dir": "/home/young/VLA/lerobot_teleoperator_uarm/calibration/franka_reference_2026-11-27_01",
-      "servo_ids": [0, 1, 2, 3, 4, 5, 6],
-      "joint_signs": [1, 1, 1, -1, 1, 1, 1],
-      "joint_offsets": [
-        -0.027048571035265923,
-        -1.2089327573776245,
-        -0.008645793423056602,
-        -2.87705659866333,
-        -0.06144280359148979,
-        2.4985125064849854,
-        0.8869326710700989
-      ],
-      "gripper_servo_id": 7,
-      "gripper_closed_raw": 954,
-      "gripper_open_raw": 1354,
-      "gripper_output_closed": 0.0,
-      "gripper_output_open": 0.08,
-      "gripper_mode": "threshold",
-      "gripper_close_threshold": 0.45,
-      "gripper_open_threshold": 0.65,
-      "gripper_startup_threshold": 0.1,
-      "action_mode": "joint"
+      "type": "keyboard_ee",
+      "id": "fr3_hilserl_keyboard",
+      "use_gripper": true
     },
     "processor": {
       "control_mode": "keyboard",
-      "max_gripper_pos": null,
+      "max_gripper_pos": 0.08,
       "observation": {
         "add_joint_velocity_to_observation": false,
         "add_current_to_observation": false,
-        "add_ee_pose_to_observation": false,
+        "add_ee_pose_to_observation": true,
         "display_cameras": false
       },
       "image_preprocessing": {
+        "crop_params_dict": {
+          "observation.images.front": [180, 200, 205, 360]
+        },
         "resize_size": [128, 128]
       },
       "gripper": {
@@ -152,20 +135,32 @@
       },
       "reset": {
         "fixed_reset_joint_positions": [
-          -0.027048571035265923,
-          -1.2089327573776245,
-          -0.008645793423056602,
-          -2.87705659866333,
-          -0.06144280359148979,
-          2.4985125064849854,
-          0.8869326710700989,
+          0.0543,
+          -0.6418,
+          -0.0483,
+          -2.6249,
+          -0.0316,
+          1.9835,
+          0.8137,
           0.08
         ],
         "reset_time_s": 3.0,
         "control_time_s": 30.0,
         "terminate_on_success": true
       },
-      "inverse_kinematics": null,
+      "inverse_kinematics": {
+        "urdf_path": "/home/young/VLA/libfranka/test/fr3.urdf",
+        "target_frame_name": "link8",
+        "end_effector_bounds": {
+          "min": [0.20, -0.32, 0.11],
+          "max": [0.68, 0.35, 0.68]
+        },
+        "end_effector_step_sizes": {
+          "x": 0.02,
+          "y": 0.02,
+          "z": 0.02
+        }
+      },
       "reward_classifier": {
         "pretrained_path": "/home/young/VLA/outputs/train/franka_hilserl_reward_classifier/checkpoints/last/pretrained_model",
         "trust_remote_code": false,

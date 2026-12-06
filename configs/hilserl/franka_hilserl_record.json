@@ -1,17 +1,20 @@
 {
   "env": {
-    "type": "gym_manipulator",
     "name": "real_robot",
     "task": "Pick up the tape and place it in the box.",
     "fps": 10,
     "robot": {
       "type": "franka",
       "robot_ip": "172.16.0.2",
-      "use_gripper": true
+      "use_gripper": true,
+      "maximum_joint_velocities": null,
+      "maximum_joint_acceleration": 4.0,
+      "gripper_binarize_debounce_steps": 1
     },
     "teleop": {
       "type": "keyboard_ee",
-      "id": "fr3_hilserl_keyboard"
+      "id": "fr3_hilserl_keyboard",
+      "use_gripper": true
     },
     "processor": {
       "control_mode": "keyboard",
@@ -23,6 +26,9 @@
         "display_cameras": false
       },
       "image_preprocessing": {
+        "crop_params_dict": {
+          "observation.images.front": [180, 200, 205, 360]
+        },
         "resize_size": [128, 128]
       },
       "gripper": {
@@ -31,13 +37,13 @@
       },
       "reset": {
         "fixed_reset_joint_positions": [
-          -0.027048571035265923,
-          -1.2089327573776245,
-          -0.008645793423056602,
-          -2.87705659866333,
-          -0.06144280359148979,
-          2.4985125064849854,
-          0.8869326710700989,
+          0.0543,
+          -0.6418,
+          -0.0483,
+          -2.6249,
+          -0.0316,
+          1.9835,
+          0.8137,
           0.08
         ],
         "reset_time_s": 3.0,
@@ -48,8 +54,8 @@
         "urdf_path": "/home/young/VLA/libfranka/test/fr3.urdf",
         "target_frame_name": "link8",
         "end_effector_bounds": {
-          "min": [0.20, -0.35, 0.02],
-          "max": [0.75, 0.35, 0.65]
+          "min": [0.20, -0.32, 0.11],
+          "max": [0.68, 0.35, 0.68]
         },
         "end_effector_step_sizes": {
           "x": 0.02,
@@ -60,9 +66,9 @@
     }
   },
   "dataset": {
-    "repo_id": "local/franka_hilserl_tape",
+    "repo_id": "local/franka_hilserl_ee3d_15",
     "task": "Pick up the tape and place it in the box.",
-    "root": "/home/young/VLA/dataset/franka/hilserl_tape_demos",
+    "root": "/home/young/VLA/dataset/franka/hilserl_ee3d_demos",
     "num_episodes_to_record": 15,
     "push_to_hub": false
   },

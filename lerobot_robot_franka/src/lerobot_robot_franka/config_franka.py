@@ -88,7 +88,7 @@ class FrankaRobotConfig(RobotConfig):
     gripper_timeout: float = 10.0
     # Closing uses force-limited grasp; opening uses move. Use "move" for pure width positioning.
     gripper_mode: str = "grasp"
-    gripper_grasp_force: float = 20.0
+    gripper_grasp_force: float = 40.0
     gripper_epsilon_inner: float = 0.005
     gripper_epsilon_outer: float = 0.08
     # When True, non-transport failures on streaming move/grasp (e.g. finger blocked)

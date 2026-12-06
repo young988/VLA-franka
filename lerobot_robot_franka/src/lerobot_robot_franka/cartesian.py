@@ -93,17 +93,20 @@ class FrankaKinematics:
         joint_names: Sequence[str] | None = None,
         damping: float = 0.02,
         natural_tabletop_posture: bool = False,
+        nullspace_posture: bool = True,
     ) -> None:
         from scipy.spatial.transform import Rotation, Slerp
 
         self.joint_names = list(JOINT_NAMES) if joint_names is None else list(joint_names)[:7]
         self.damping = float(damping)
         self.natural_tabletop_posture = bool(natural_tabletop_posture)
+        self.nullspace_posture = bool(nullspace_posture)
         self._q_home = np.asarray(FR3_DEFAULT_HOME_Q, dtype=float)
         self._q_lower = np.asarray(MOCK_JOINT_LOWER, dtype=float) + 0.05
         self._q_upper = np.asarray(MOCK_JOINT_UPPER, dtype=float) - 0.05
         self._null_weights = np.array([0.05, 0.05, 4.0, 0.1, 4.0, 0.05, 2.0], dtype=float)
         t_home, _ = mock_kinematics(self._q_home)
+        self._r_home = t_home[:3, :3].copy()
         t_down, _ = mock_kinematics([0.0, 0.4, 0.0, -2.35, 0.0, 2.75, math.pi / 4])
         self._posture_slerp = Slerp(
             [0.0, 1.0],
@@ -111,6 +114,20 @@ class FrankaKinematics:
                 [Rotation.from_matrix(t_down[:3, :3]), Rotation.from_matrix(t_home[:3, :3])]
             ),
         )
+
+    @property
+    def home_rotation(self) -> np.ndarray:
+        """3x3 EE rotation matrix at FR3_DEFAULT_HOME_Q (singularity-free reference frame)."""
+        return self._r_home.copy()
+
+    def joints_to_ee_state_7d(self, joint_pos: Sequence[float], gripper_pos: float) -> np.ndarray:
+        """Convert 7 arm joints + gripper width to singularity-free 7D state [x, y, z, rx, ry, rz, gripper]."""
+        from scipy.spatial.transform import Rotation
+
+        transform = self.forward_kinematics(np.asarray(joint_pos[:7], dtype=float))
+        pos = transform[:3, 3]
+        rel_rotvec = Rotation.from_matrix(transform[:3, :3] @ self._r_home.T).as_rotvec()
+        return np.array([*pos, *rel_rotvec, float(gripper_pos)], dtype=np.float32)
 
     def forward_kinematics(self, joint_pos: np.ndarray) -> np.ndarray:
         """Compute 4x4 EE pose from joint positions in radians."""
@@ -149,7 +166,7 @@ class FrankaKinematics:
             w_jac = weights[:, None] * jac
             j_pinv = w_jac.T @ np.linalg.inv(w_jac @ w_jac.T + (self.damping**2) * np.eye(6))
             dq = j_pinv @ err
-            if self.natural_tabletop_posture:
+            if self.natural_tabletop_posture or self.nullspace_posture:
                 dq_null = (np.eye(7) - j_pinv @ w_jac) @ (0.5 * self._null_weights * (self._q_home - q))
                 q = np.clip(q + np.clip(dq + dq_null, -0.20, 0.20), self._q_lower, self._q_upper)
             else:

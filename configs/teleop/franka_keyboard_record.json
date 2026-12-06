@@ -1,0 +1,69 @@
+{
+  "robot": {
+    "type": "franka",
+    "id": "fr3",
+    "robot_ip": "172.16.0.2",
+    "mock": false,
+    "read_only": false,
+    "control_mode": "realtime",
+    "connection_timeout": 15.0,
+    "maximum_joint_velocities": null,
+    "maximum_joint_acceleration": 4.0,
+    "teleop_translation_speed": 0.12,
+    "command_timeout": 2.0,
+    "use_gripper": true,
+    "gripper_timeout": 10.0,
+    "gripper_mode": "grasp",
+    "gripper_speed": 0.08,
+    "gripper_epsilon_inner": 0.005,
+    "gripper_epsilon_outer": 0.08,
+    "gripper_ignore_stream_failures": true,
+    "cameras": {
+      "front": {
+        "type": "intelrealsense",
+        "serial_number_or_name": "420122071571",
+        "width": 640,
+        "height": 480,
+        "fps": 30,
+        "use_depth": false
+      },
+      "wrist": {
+        "type": "intelrealsense",
+        "serial_number_or_name": "044322073013",
+        "width": 640,
+        "height": 480,
+        "fps": 30,
+        "use_depth": false
+      },
+      "gemini335": {
+        "type": "opencv",
+        "index_or_path": "/dev/v4l/by-path/pci-0000:00:14.0-usb-0:2:1.4-video-index0",
+        "width": 640,
+        "height": 480,
+        "fps": 30,
+        "fourcc": "YUYV",
+        "color_mode": "rgb"
+      }
+    }
+  },
+  "teleop": {
+    "type": "keyboard_ee",
+    "use_gripper": true
+  },
+  "dataset": {
+    "repo_id": "local/franka_keyboard_demo",
+    "root": "/home/young/VLA/dataset/franka/pick_place/hil_serl_keyboard_demo",
+    "single_task": "Pick up the tape and place it in the box.",
+    "fps": 30,
+    "episode_time_s": 60,
+    "reset_time_s": 60,
+    "num_episodes": 100,
+    "video": true,
+    "streaming_encoding": true,
+    "encoder_threads": 2,
+    "push_to_hub": false,
+    "no_stamp": true
+  },
+  "display_data": true,
+  "play_sounds": true
+}

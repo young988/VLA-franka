@@ -1,0 +1,220 @@
+diff --git a/examples/offline_rl/advantage_labeling/recap/process/compute_advantages.py b/examples/offline_rl/advantage_labeling/recap/process/compute_advantages.py
+index 15e3e48..7dc23c0 100644
+--- a/examples/offline_rl/advantage_labeling/recap/process/compute_advantages.py
++++ b/examples/offline_rl/advantage_labeling/recap/process/compute_advantages.py
+@@ -88,6 +88,12 @@ logger = logging.getLogger(__name__)
+ 
+ # Maps LeRobot dataset keys to value model observation format
+ KEY_MAPPINGS = {
++    "fr3_joint": {
++        "observation.images.front": "observation/image",
++        "observation.images.wrist": "observation/wrist_image",
++        "observation.state": "observation/state",
++        "task": "prompt",
++    },
+     "franka": {
+         # Multi-cam format (front_cam + wrist_cam)
+         "observation.images.front_cam": "observation/images/front_cam",
+diff --git a/rlinf/data/datasets/recap/value_dataset.py b/rlinf/data/datasets/recap/value_dataset.py
+index 9fa491d..fd21598 100644
+--- a/rlinf/data/datasets/recap/value_dataset.py
++++ b/rlinf/data/datasets/recap/value_dataset.py
+@@ -86,6 +86,13 @@ _REPACK_KEYS = {
+         "actions": "actions",
+         "prompt": "prompt",
+     },
++    "fr3_joint": {
++        "observation/image": "observation.images.front",
++        "observation/wrist_image": "observation.images.wrist",
++        "observation/state": "observation.state",
++        "actions": "action",
++        "prompt": "prompt",
++    },
+ }
+ 
+ 
+@@ -324,7 +331,7 @@ class ValueDataset(Dataset):
+             transforms_list.append(
+                 libero_policy.LiberoInputs(model_type=model_type_enum)
+             )
+-        elif robot in ("franka", "franka_co_train"):
++        elif robot in ("franka", "franka_co_train", "fr3_joint"):
+             transforms_list.append(
+                 franka_policy.FrankaEEInputs(
+                     action_dim=action_dim,
+diff --git a/rlinf/models/embodiment/openpi/checkpoint.py b/rlinf/models/embodiment/openpi/checkpoint.py
+index 314ace4..e8fd7b3 100644
+--- a/rlinf/models/embodiment/openpi/checkpoint.py
++++ b/rlinf/models/embodiment/openpi/checkpoint.py
+@@ -108,9 +108,9 @@ def _normalize_state_dict(state_dict):
+             rest = key[len(_OLD_WRAPPER_MODEL_PREFIX) :]
+             # Only strip when the remainder is a Pi0 module (or nested FSDP
+             # leftover). Algorithm heads never lived under ``model.``.
+-            if rest.startswith(_BARE_PI0_PREFIXES) or rest.startswith(
+-                _FSDP_WRAPPER_PREFIXES
+-            ):
++            if rest.startswith(
++                _BARE_PI0_PREFIXES + (_OLD_OPENPI_PREFIX,)
++            ) or rest.startswith(_FSDP_WRAPPER_PREFIXES):
+                 key = rest
+         if key in normalized:
+             raise ValueError(
+@@ -128,6 +128,18 @@ def _convert_official_openpi_keys(state_dict, source) -> dict:
+     if not any(key.startswith(_OLD_OPENPI_PREFIX) for key in state_dict):
+         return state_dict
+ 
++    # LeRobot stores SigLIP directly under vision_tower, while official
++    # OpenPI PyTorch inserts vision_model at that position.
++    state_dict = {
++        key.replace(
++            "paligemma.model.vision_tower.",
++            "paligemma.model.vision_tower.vision_model.",
++        )
++        if ".vision_tower.vision_model." not in key
++        else key: tensor
++        for key, tensor in state_dict.items()
++    }
++
+     from rlinf.utils.ckpt_convertor.openpi.openpi_pytorch_to_openpi import (
+         old_to_new_state_dict,
+     )
+@@ -245,7 +257,7 @@ def load_base_safetensors(model, safetensors_path) -> None:
+     """Load single-file or indexed shards in new or legacy OpenPI layouts."""
+     safetensors_path = pathlib.Path(safetensors_path)
+     state_dict = _convert_official_openpi_keys(
+-        _load_safetensors_state_dict(safetensors_path),
++        _normalize_state_dict(_load_safetensors_state_dict(safetensors_path)),
+         safetensors_path,
+     )
+     incompatible = model.load_state_dict(state_dict, strict=False)
+diff --git a/rlinf/models/embodiment/openpi/dataconfig/__init__.py b/rlinf/models/embodiment/openpi/dataconfig/__init__.py
+index 99af83b..ad04b5c 100644
+--- a/rlinf/models/embodiment/openpi/dataconfig/__init__.py
++++ b/rlinf/models/embodiment/openpi/dataconfig/__init__.py
+@@ -87,6 +87,35 @@ from rlinf.models.embodiment.openpi.dataconfig.yam_dataconfig import (
+ )
+ 
+ _CONFIGS = [
++    TrainConfig(
++        name="pi05_fr3_joint",
++        model=pi0_config.Pi0Config(
++            pi05=True, action_horizon=50, discrete_state_input=True
++        ),
++        data=LeRobotFrankaEEDataConfig(
++            repo_id="fr3_joint",
++            base_config=DataConfig(
++                prompt_from_task=False, action_sequence_keys=("action",)
++            ),
++            assets=AssetsConfig(asset_id="fr3_joint"),
++            image_key="observation.images.front",
++            wrist_image_key="observation.images.wrist",
++            state_key="observation.state",
++            action_key="action",
++            prompt_key="task",
++            output_action_dim=8,
++        ),
++        weight_loader=weight_loaders.CheckpointWeightLoader(""),
++        pytorch_weight_path="",
++        seed=0,
++        batch_size=16,
++        optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
++        ema_decay=0.999,
++        num_workers=4,
++        num_train_steps=5_000,
++        log_interval=5,
++        save_interval=250,
++    ),
+     TrainConfig(
+         name="pi0_libero",
+         model=pi0_config.Pi0Config(),
+diff --git a/rlinf/models/embodiment/openpi/dataconfig/franka_co_training_dataconfig.py b/rlinf/models/embodiment/openpi/dataconfig/franka_co_training_dataconfig.py
+index 5736573..dc8267f 100644
+--- a/rlinf/models/embodiment/openpi/dataconfig/franka_co_training_dataconfig.py
++++ b/rlinf/models/embodiment/openpi/dataconfig/franka_co_training_dataconfig.py
+@@ -40,6 +40,11 @@ class LeRobotFrankaEEDataConfig(DataConfigFactory):
+     output_action_dim: int = 7
+     # Keep Pi0.5 discrete state prompts at the raw dataset state dimension.
+     pad_state: bool = True
++    image_key: str = "image"
++    wrist_image_key: str | None = None
++    state_key: str = "state"
++    action_key: str = "actions"
++    prompt_key: str = "prompt"
+ 
+     def generate_observations(
+         image: np.ndarray, state: np.ndarray, prompt: str
+@@ -55,17 +60,16 @@ class LeRobotFrankaEEDataConfig(DataConfigFactory):
+     def create(
+         self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig
+     ) -> DataConfig:
++        repack_keys = {
++            "observation/image": self.image_key,
++            "observation/state": self.state_key,
++            "actions": self.action_key,
++            "prompt": self.prompt_key,
++        }
++        if self.wrist_image_key is not None:
++            repack_keys["observation/wrist_image"] = self.wrist_image_key
+         repack_transform = _transforms.Group(
+-            inputs=[
+-                _transforms.RepackTransform(
+-                    {
+-                        "observation/image": "image",
+-                        "observation/state": "state",
+-                        "actions": "actions",
+-                        "prompt": "prompt",
+-                    }
+-                )
+-            ]
++            inputs=[_transforms.RepackTransform(repack_keys)]
+         )
+ 
+         data_transforms = _transforms.Group(
+diff --git a/rlinf/models/embodiment/openpi/policies/franka_policy.py b/rlinf/models/embodiment/openpi/policies/franka_policy.py
+index 6110328..41da919 100644
+--- a/rlinf/models/embodiment/openpi/policies/franka_policy.py
++++ b/rlinf/models/embodiment/openpi/policies/franka_policy.py
+@@ -87,22 +87,27 @@ class FrankaEEInputs(transforms.DataTransformFn):
+             state = transforms.pad_to_dim(state, self.action_dim)
+ 
+         base_image = _parse_image(data["observation/image"])
++        wrist_image = (
++            _parse_image(data["observation/wrist_image"])
++            if "observation/wrist_image" in data
++            else None
++        )
+ 
+         # We only mask padding for pi0 model, not pi0-FAST.
+         if self.model_type in (_model.ModelType.PI0, _model.ModelType.PI05):
+             names = ("base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb")
+             images = (
+                 base_image,
+-                np.zeros_like(base_image),
++                wrist_image if wrist_image is not None else np.zeros_like(base_image),
+                 np.zeros_like(base_image),
+             )
+-            image_masks = (np.True_, np.False_, np.False_)  # with padding
++            image_masks = (np.True_, np.bool_(wrist_image is not None), np.False_)
+         elif self.model_type == _model.ModelType.PI0_FAST:
+             names = ("base_0_rgb", "base_1_rgb", "wrist_0_rgb")
+             # We don't mask out padding images for FAST models.
+             images = (
+                 base_image,
+-                np.zeros_like(base_image),
++                wrist_image if wrist_image is not None else np.zeros_like(base_image),
+                 np.zeros_like(base_image),
+             )
+             image_masks = (np.True_, np.True_, np.True_)  # without padding
+diff --git a/rlinf/models/embodiment/value_model/recap/checkpoint_utils.py b/rlinf/models/embodiment/value_model/recap/checkpoint_utils.py
+index 70261b5..5d78701 100644
+--- a/rlinf/models/embodiment/value_model/recap/checkpoint_utils.py
++++ b/rlinf/models/embodiment/value_model/recap/checkpoint_utils.py
+@@ -169,7 +169,7 @@ def build_input_transforms(
+         input_transforms.append(_openpi_transforms.InjectDefaultPrompt(default_prompt))
+         input_transforms.append(libero_policy.LiberoInputs(model_type=model_type_enum))
+ 
+-    elif env_type in ("franka", "franka_co_train"):
++    elif env_type in ("franka", "franka_co_train", "fr3_joint"):
+         input_transforms.append(_openpi_transforms.InjectDefaultPrompt(default_prompt))
+         input_transforms.append(
+             franka_policy.FrankaEEInputs(

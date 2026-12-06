@@ -31,6 +31,21 @@ index c96769c75..4b7b2de36 100644
 +
 +        return make_g05_pre_post_processors
 +    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+diff --git a/src/lerobot/policies/smolvla/modeling_smolvla.py b/src/lerobot/policies/smolvla/modeling_smolvla.py
+index c1f5a7eda..ff63d7349 100644
+--- a/src/lerobot/policies/smolvla/modeling_smolvla.py
++++ b/src/lerobot/policies/smolvla/modeling_smolvla.py
+@@ -854,8 +854,8 @@ class VLAFlowMatching(nn.Module):
+         )
+         if past_key_values is not None:
+             # Self-attention layers append suffix K/V in place; restore the prefix for the next step.
+-            for layer in past_key_values.layers:
+-                layer.crop(prefix_len - layer.get_seq_length())
++            # Cross-attention layers stay at `prefix_len`, so `crop(prefix_len)` leaves them untouched.
++            past_key_values.crop(prefix_len)
+         suffix_out = outputs_embeds[1]
+         suffix_out = suffix_out[:, -self.config.chunk_size :]
+         suffix_out = suffix_out.to(dtype=torch.float32)
 diff --git a/src/lerobot/policies/wall_oss_05/__init__.py b/src/lerobot/policies/wall_oss_05/__init__.py
 index 849c3bd6e..9a2a524c6 100644
 --- a/src/lerobot/policies/wall_oss_05/__init__.py
@@ -122,6 +137,1115 @@ index 1e461d1d6..9023f7254 100644
      robot_action_processor = make_default_robot_action_processor()
      robot_observation_processor = make_default_robot_observation_processor()
      return (teleop_action_processor, robot_action_processor, robot_observation_processor)
+diff --git a/src/lerobot/processor/hil_processor.py b/src/lerobot/processor/hil_processor.py
+index 503e31bf1..762bcbb60 100644
+--- a/src/lerobot/processor/hil_processor.py
++++ b/src/lerobot/processor/hil_processor.py
+@@ -129,9 +129,27 @@ class AddTeleopActionAsComplimentaryDataStep(ComplementaryDataProcessorStep):
+             `teleop_action` key.
+         """
+         new_complementary_data = dict(complementary_data)
++        if hasattr(self.teleop_device, "consume_sync_kinematics") and self.teleop_device.consume_sync_kinematics():
++            new_complementary_data.pop("IK_solution", None)
++        obs = (
++            self.transition.get(TransitionKey.OBSERVATION)
++            if hasattr(self, "transition") and self.transition is not None
++            else None
++        )
++        if obs:
++            if hasattr(self.teleop_device, "update_robot_state"):
++                self.teleop_device.update_robot_state(
++                    obs, ik_solution=new_complementary_data.get("IK_solution")
++                )
++            elif hasattr(self.teleop_device, "update_robot_observation"):
++                self.teleop_device.update_robot_observation(obs)
+         new_complementary_data[TELEOP_ACTION_KEY] = self.teleop_device.get_action()
+         return new_complementary_data
+ 
++    def reset(self) -> None:
++        if hasattr(self.teleop_device, "reset"):
++            self.teleop_device.reset()
++
+     def transform_features(
+         self, features: dict[PipelineFeatureType, dict[str, PolicyFeature]]
+     ) -> dict[PipelineFeatureType, dict[str, PolicyFeature]]:
+@@ -631,8 +649,12 @@ class RewardClassifierProcessorStep(ProcessorStep):
+         if observation is None or self.reward_classifier is None:
+             return new_transition
+ 
+-        # Extract images from observation
+-        images = {key: value for key, value in observation.items() if "image" in key}
++        # Extract images from observation and align device with classifier weights
++        images = {
++            key: value.to(self.device) if isinstance(value, torch.Tensor) else value
++            for key, value in observation.items()
++            if "image" in key
++        }
+ 
+         if not images:
+             return new_transition
+diff --git a/src/lerobot/rewards/classifier/modeling_classifier.py b/src/lerobot/rewards/classifier/modeling_classifier.py
+index b4b24df77..590e69039 100644
+--- a/src/lerobot/rewards/classifier/modeling_classifier.py
++++ b/src/lerobot/rewards/classifier/modeling_classifier.py
+@@ -210,14 +210,13 @@ class Classifier(PreTrainedRewardModel):
+ 
+     def _get_encoder_output(self, x: torch.Tensor, image_key: str) -> torch.Tensor:
+         """Extract the appropriate output from the encoder."""
++        if self.is_cnn:
++            # `self.encoder` is frozen via `_freeze_encoder()`, while SpatialLearnedEmbeddings
++            # and the projection head in `self.encoders[image_key]` must remain trainable.
++            return self.encoders[image_key](x)
+         with torch.no_grad():
+-            if self.is_cnn:
+-                # The HF ResNet applies pooling internally
+-                outputs = self.encoders[image_key](x)
+-                return outputs
+-            else:  # Transformer models
+-                outputs = self.encoder(x)
+-                return outputs.last_hidden_state[:, 0, :]
++            outputs = self.encoder(x)
++            return outputs.last_hidden_state[:, 0, :]
+ 
+     def extract_images_and_labels(self, batch: dict[str, Tensor]) -> tuple[list, Tensor]:
+         """Extract image tensors and label tensors from batch."""
+diff --git a/src/lerobot/rl/actor.py b/src/lerobot/rl/actor.py
+index 5924b960b..2a01a1ac5 100644
+--- a/src/lerobot/rl/actor.py
++++ b/src/lerobot/rl/actor.py
+@@ -88,7 +88,7 @@ from lerobot.configs import parser
+ from lerobot.policies import make_policy, make_pre_post_processors
+ from lerobot.processor import TransitionKey, policy_output_to_transition, transition_to_policy_action
+ from lerobot.robots import so_follower  # noqa: F401
+-from lerobot.teleoperators import gamepad, so_leader  # noqa: F401
++from lerobot.teleoperators import gamepad, keyboard, so_leader  # noqa: F401
+ from lerobot.teleoperators.utils import TeleopEvents
+ from lerobot.utils.device_utils import get_safe_torch_device
+ from lerobot.utils.process import ProcessSignalHandler, ensure_multiprocessing_start_method
+@@ -110,6 +110,7 @@ from .gym_manipulator import (
+     make_robot_env,
+     reset_and_build_transition,
+     step_env_and_process_transition,
++    wait_while_teleop_paused,
+ )
+ from .queue import get_last_item_from_queue
+ from .train_rl import TrainRLServerPipelineConfig
+@@ -301,6 +302,15 @@ def act_with_policy(
+     policy_timer = TimerManager("Policy inference", log=False)
+ 
+     for interaction_step in range(cfg.policy.online_steps):
++        transition = wait_while_teleop_paused(
++            env=online_env,
++            teleop_device=teleop_device,
++            transition=transition,
++            env_processor=env_processor,
++            action_processor=action_processor,
++            fps=cfg.env.fps or 10.0,
++            shutdown_event=shutdown_event,
++        )
+         start_time = time.perf_counter()
+         if shutdown_event.is_set():
+             logging.info("[ACTOR] Shutting down act_with_policy")
+@@ -310,24 +320,29 @@ def act_with_policy(
+             k: v for k, v in transition[TransitionKey.OBSERVATION].items() if k in cfg.policy.input_features
+         }
+ 
+-        # Time policy inference and check if it meets FPS requirement
+-        with policy_timer:
+-            normalized_observation = preprocessor.process_observation(observation)
+-            action = transition_to_policy_action(
+-                policy_output_to_transition(policy.select_action(batch=normalized_observation))
+-            )
+-            # Unnormalize only the continuous part.
+-            if cfg.policy.num_discrete_actions is not None:
+-                continuous_action = postprocessor.process_action(action[..., :-1])
+-                discrete_action = action[..., -1:].to(
+-                    device=continuous_action.device, dtype=continuous_action.dtype
++        # Skip GPU policy inference while operator is actively teleoperating in CORRECTING
++        if getattr(teleop_device, "phase", None) == "correcting":
++            act_dim = cfg.policy.output_features["action"].shape[0]
++            action = torch.zeros((1, act_dim), dtype=torch.float32, device=device)
++        else:
++            # Time policy inference and check if it meets FPS requirement
++            with policy_timer:
++                normalized_observation = preprocessor.process_observation(observation)
++                action = transition_to_policy_action(
++                    policy_output_to_transition(policy.select_action(batch=normalized_observation))
+                 )
+-                action = torch.cat([continuous_action, discrete_action], dim=-1)
+-            else:
+-                action = postprocessor.process_action(action)
+-        policy_fps = policy_timer.fps_last
+-
+-        log_policy_frequency_issue(policy_fps=policy_fps, cfg=cfg, interaction_step=interaction_step)
++                # Unnormalize only the continuous part.
++                if cfg.policy.num_discrete_actions is not None:
++                    continuous_action = postprocessor.process_action(action[..., :-1])
++                    discrete_action = action[..., -1:].to(
++                        device=continuous_action.device, dtype=continuous_action.dtype
++                    )
++                    action = torch.cat([continuous_action, discrete_action], dim=-1)
++                else:
++                    action = postprocessor.process_action(action)
++            policy_fps = policy_timer.fps_last
++
++            log_policy_frequency_issue(policy_fps=policy_fps, cfg=cfg, interaction_step=interaction_step)
+ 
+         # Use the new step function
+         new_transition = step_env_and_process_transition(
+@@ -369,18 +384,31 @@ def act_with_policy(
+             ),
+             TeleopEvents.IS_INTERVENTION.value: is_intervention,
+         }
++        # Skip recording idle neutral frames during latched human intervention (e.g. switching keys)
++        act_flat = executed_action.detach().cpu().reshape(-1)
++        is_idle_intervention = (
++            is_intervention
++            and not done
++            and not truncated
++            and float(reward) <= 0.5
++            and act_flat.numel() >= 3
++            and bool(torch.all(act_flat[:3].abs() < 1e-6))
++            and (act_flat.numel() < 4 or abs(float(act_flat[3]) - 1.0) < 1e-6)
++        )
++
+         # Create transition for learner (convert to old format)
+-        list_transition_to_send_to_learner.append(
+-            Transition(
+-                state=observation,
+-                action=executed_action,
+-                reward=reward,
+-                next_state=next_observation,
+-                done=done,
+-                truncated=truncated,
+-                complementary_info=complementary_info,
++        if not is_idle_intervention:
++            list_transition_to_send_to_learner.append(
++                Transition(
++                    state=observation,
++                    action=executed_action,
++                    reward=reward,
++                    next_state=next_observation,
++                    done=done,
++                    truncated=truncated,
++                    complementary_info=complementary_info,
++                )
+             )
+-        )
+ 
+         # Update transition for next iteration
+         transition = new_transition
+@@ -427,8 +455,25 @@ def act_with_policy(
+             transition = reset_and_build_transition(online_env, env_processor, action_processor)
+ 
+         if cfg.env.fps is not None:
+-            dt_time = time.perf_counter() - start_time
+-            precise_sleep(max(1 / cfg.env.fps - dt_time, 0.0))
++            target_period = 1.0 / cfg.env.fps
++            while True:
++                remaining = target_period - (time.perf_counter() - start_time)
++                if remaining <= 0:
++                    break
++                if (
++                    not (done or truncated)
++                    and getattr(teleop_device, "phase", None) == "correcting"
++                    and hasattr(teleop_device, "poll_direct_joint_action")
++                    and hasattr(online_env, "robot")
++                ):
++                    precise_sleep(min(remaining, 1.0 / 40.0))
++                    if getattr(teleop_device, "phase", None) == "correcting":
++                        j_act = teleop_device.poll_direct_joint_action()
++                        if j_act is not None:
++                            online_env.robot.send_action(j_act)
++                else:
++                    precise_sleep(remaining)
++                    break
+ 
+ 
+ #  Communication Functions - Group all gRPC/messaging functions
+@@ -775,4 +820,7 @@ def use_threads(cfg: TrainRLServerPipelineConfig) -> bool:
+ 
+ 
+ if __name__ == "__main__":
++    from lerobot.utils import register_third_party_plugins
++
++    register_third_party_plugins()
+     actor_cli()
+diff --git a/src/lerobot/rl/buffer.py b/src/lerobot/rl/buffer.py
+index 015868196..0b9c0dfb5 100644
+--- a/src/lerobot/rl/buffer.py
++++ b/src/lerobot/rl/buffer.py
+@@ -570,7 +570,10 @@ class ReplayBuffer:
+ 
+             # Fill the data for state keys
+             for key in self.states:
+-                frame_dict[key] = self.states[key][actual_idx].cpu()
++                val = self.states[key][actual_idx].cpu()
++                if "image" in key and val.is_floating_point() and val.max() > 1.0:
++                    val = val.clamp(0, 255).to(torch.uint8)
++                frame_dict[key] = val
+ 
+             # Fill action, reward, done
+             frame_dict[ACTION] = self.actions[actual_idx].cpu()
+diff --git a/src/lerobot/rl/gym_manipulator.py b/src/lerobot/rl/gym_manipulator.py
+index 02e820a36..7b4f3fb76 100644
+--- a/src/lerobot/rl/gym_manipulator.py
++++ b/src/lerobot/rl/gym_manipulator.py
+@@ -14,9 +14,14 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++import atexit
+ import logging
++import os
++import queue
++import threading
+ import time
+ from dataclasses import dataclass
++from pathlib import Path
+ from typing import Any
+ 
+ import gymnasium as gym
+@@ -42,6 +47,7 @@ from lerobot.processor import (
+     MapDeltaActionToRobotActionStep,
+     MapTensorToDeltaActionDictStep,
+     Numpy2TorchActionProcessorStep,
++    ProcessorStep,
+     RewardClassifierProcessorStep,
+     RobotActionToPolicyActionProcessorStep,
+     RobotObservation,
+@@ -83,6 +89,244 @@ from .joint_observations_processor import JointVelocityProcessorStep, MotorCurre
+ logging.basicConfig(level=logging.INFO)
+ 
+ 
++@dataclass
++class JointActionSafetyProcessorStep(ProcessorStep):
++    """Normalize 1D shape and rate-limit autonomous policy joint targets in direct joint-space RL."""
++
++    motor_names: list[str]
++    max_policy_joint_step_rad: float = 0.06
++    max_gripper_pos: float = 0.08
++
++    def __call__(self, transition: EnvTransition) -> EnvTransition:
++        action = transition.get(TransitionKey.ACTION)
++        if not isinstance(action, torch.Tensor):
++            return transition
++
++        new_transition = transition.copy()
++        act_1d = action.squeeze(0).clone() if action.ndim == 2 and action.shape[0] == 1 else action.clone()
++
++        info = new_transition.get(TransitionKey.INFO) or {}
++        is_intervention = bool(info.get(TeleopEvents.IS_INTERVENTION, False))
++        obs = new_transition.get(TransitionKey.OBSERVATION) or {}
++
++        if not is_intervention and obs:
++            arm_idx = [i for i, n in enumerate(self.motor_names) if n != "gripper"]
++            for i in arm_idx:
++                key = f"{self.motor_names[i]}.pos"
++                if key in obs:
++                    q_curr = float(obs[key])
++                    act_1d[i] = torch.clamp(
++                        act_1d[i],
++                        q_curr - self.max_policy_joint_step_rad,
++                        q_curr + self.max_policy_joint_step_rad,
++                    )
++            if "gripper" in self.motor_names:
++                g_idx = self.motor_names.index("gripper")
++                act_1d[g_idx] = torch.clamp(act_1d[g_idx], 0.0, self.max_gripper_pos)
++
++        new_transition[TransitionKey.ACTION] = act_1d
++        complementary_data = dict(new_transition.get(TransitionKey.COMPLEMENTARY_DATA) or {})
++        complementary_data["teleop_action"] = act_1d
++        new_transition[TransitionKey.COMPLEMENTARY_DATA] = complementary_data
++        return new_transition
++
++    def transform_features(self, features):
++        return features
++
++
++@dataclass
++class FrankaEE6DObservationStep(ProcessorStep):
++    """Replace 8-dim joint observation.state with singularity-free 7-dim 6D EE pose + gripper."""
++
++    kinematics: Any
++    motor_names: list[str]
++
++    def __call__(self, transition: EnvTransition) -> EnvTransition:
++        obs = transition.get(TransitionKey.OBSERVATION)
++        if not obs or OBS_STATE not in obs:
++            return transition
++        state_tensor = obs[OBS_STATE]
++        flat = state_tensor.detach().cpu().numpy().reshape(-1)
++        ee_7d = self.kinematics.joints_to_ee_state_7d(flat[:7], float(flat[7]))
++        new_obs = dict(obs)
++        new_state = torch.from_numpy(ee_7d).to(dtype=state_tensor.dtype, device=state_tensor.device)
++        if state_tensor.ndim == 2:
++            new_state = new_state.unsqueeze(0)
++        new_obs[OBS_STATE] = new_state
++        new_transition = transition.copy()
++        new_transition[TransitionKey.OBSERVATION] = new_obs
++        return new_transition
++
++    def transform_features(self, features):
++        from lerobot.configs.types import FeatureType, PipelineFeatureType, PolicyFeature
++
++        if PipelineFeatureType.OBSERVATION in features:
++            features[PipelineFeatureType.OBSERVATION][OBS_STATE] = PolicyFeature(
++                type=FeatureType.STATE, shape=(7,)
++            )
++        return features
++
++
++@dataclass
++class FrankaEE6DActionToJointStep(ProcessorStep):
++    """Convert 7-dim 6D task-space delta [dx,dy,dz,dwx,dwy,dwz,gripper] to 8-dim FR3 joint targets."""
++
++    kinematics: Any
++    teleop_device: Teleoperator | None
++    motor_names: list[str]
++    end_effector_bounds: dict[str, list[float]]
++    end_effector_step_sizes: dict[str, float]
++    max_policy_joint_step_rad: float = 0.08
++    max_tilt_rad: float = 1.3
++    max_gripper_pos: float = 0.08
++    auto_gripper_debounce_steps: int = 3
++    _auto_gripper_closed: bool | None = None
++    _auto_gripper_pending: int = 0
++
++    def __call__(self, transition: EnvTransition) -> EnvTransition:
++        from scipy.spatial.transform import Rotation
++
++        action = transition.get(TransitionKey.ACTION)
++        if not isinstance(action, torch.Tensor):
++            return transition
++
++        new_transition = transition.copy()
++        act_7d = action.squeeze(0).clone() if action.ndim == 2 and action.shape[0] == 1 else action.clone()
++        act_7d[:6] = torch.clamp(act_7d[:6], -1.0, 1.0)
++        act_7d[6] = torch.clamp(act_7d[6], 0.0, self.max_gripper_pos)
++
++        # Keep the 7-dim task-space action in complementary_data["teleop_action"] for the RL ReplayBuffer
++        complementary_data = dict(new_transition.get(TransitionKey.COMPLEMENTARY_DATA) or {})
++        complementary_data["teleop_action"] = act_7d
++        new_transition[TransitionKey.COMPLEMENTARY_DATA] = complementary_data
++
++        info = new_transition.get(TransitionKey.INFO) or {}
++        is_intervention = bool(info.get(TeleopEvents.IS_INTERVENTION, False))
++
++        # During human intervention, drive FR3 directly with U-Arm's 7-joint + bumpless gripper clutch
++        if is_intervention and self.teleop_device is not None and hasattr(self.teleop_device, "get_last_joint_action"):
++            joint_action = self.teleop_device.get_last_joint_action()
++            if joint_action:
++                if "gripper.pos" in joint_action:
++                    self._auto_gripper_closed = float(joint_action["gripper.pos"]) < 0.04
++                    self._auto_gripper_pending = 0
++                q_direct = [float(joint_action[f"{n}.pos"]) for n in self.motor_names]
++                new_transition[TransitionKey.ACTION] = torch.tensor(
++                    q_direct, dtype=action.dtype, device=action.device
++                )
++                return new_transition
++
++        obs = new_transition.get(TransitionKey.OBSERVATION) or {}
++        if self._auto_gripper_closed is None:
++            if "gripper.closed" in obs and obs["gripper.closed"] is not None:
++                self._auto_gripper_closed = bool(obs["gripper.closed"])
++            elif "gripper.pos" in obs:
++                self._auto_gripper_closed = float(obs["gripper.pos"]) < 0.075
++            else:
++                self._auto_gripper_closed = False
++
++        raw_g = float(act_7d[6].item())
++        wants_flip = (raw_g > 0.055) if self._auto_gripper_closed else (raw_g < 0.035)
++        if wants_flip:
++            self._auto_gripper_pending += 1
++            if self._auto_gripper_pending >= self.auto_gripper_debounce_steps:
++                self._auto_gripper_closed = not self._auto_gripper_closed
++                self._auto_gripper_pending = 0
++        else:
++            self._auto_gripper_pending = 0
++        debounced_gripper = 0.0 if self._auto_gripper_closed else self.max_gripper_pos
++        arm_names = [n for n in self.motor_names if n != "gripper"]
++        q_curr = np.array([float(obs[f"{n}.pos"]) for n in arm_names], dtype=float)
++        t_curr = self.kinematics.forward_kinematics(q_curr)
++
++        act_np = act_7d.detach().cpu().numpy().astype(float)
++        sx = float(self.end_effector_step_sizes.get("x", 0.04))
++        sy = float(self.end_effector_step_sizes.get("y", 0.04))
++        sz = float(self.end_effector_step_sizes.get("z", 0.04))
++        swx = float(self.end_effector_step_sizes.get("wx", 0.10))
++        swy = float(self.end_effector_step_sizes.get("wy", 0.10))
++        swz = float(self.end_effector_step_sizes.get("wz", 0.10))
++
++        p_des = np.clip(
++            t_curr[:3, 3] + np.array([act_np[0] * sx, act_np[1] * sy, act_np[2] * sz]),
++            np.asarray(self.end_effector_bounds["min"], dtype=float),
++            np.asarray(self.end_effector_bounds["max"], dtype=float),
++        )
++        dw = np.array([act_np[3] * swx, act_np[4] * swy, act_np[5] * swz], dtype=float)
++        r_des = Rotation.from_rotvec(dw).as_matrix() @ t_curr[:3, :3]
++
++        # Clamp total wrist tilt relative to home downward frame to protect wrist camera cable
++        r_home = self.kinematics.home_rotation
++        rel_rv = Rotation.from_matrix(r_des @ r_home.T).as_rotvec()
++        norm_rv = float(np.linalg.norm(rel_rv))
++        if norm_rv > self.max_tilt_rad:
++            r_des = Rotation.from_rotvec(rel_rv * (self.max_tilt_rad / norm_rv)).as_matrix() @ r_home
++
++        t_des = np.eye(4, dtype=float)
++        t_des[:3, :3] = r_des
++        t_des[:3, 3] = p_des
++        q_ik = self.kinematics.inverse_kinematics(q_curr, t_des)
++        q_ik = np.clip(q_ik, q_curr - self.max_policy_joint_step_rad, q_curr + self.max_policy_joint_step_rad)
++
++        q_out = []
++        arm_iter = iter(q_ik.tolist())
++        for n in self.motor_names:
++            if n == "gripper":
++                q_out.append(float(debounced_gripper))
++            else:
++                q_out.append(float(next(arm_iter)))
++
++        new_transition[TransitionKey.ACTION] = torch.tensor(q_out, dtype=action.dtype, device=action.device)
++        return new_transition
++
++    def reset(self) -> None:
++        self._auto_gripper_closed = None
++        self._auto_gripper_pending = 0
++
++    def transform_features(self, features):
++        return features
++
++
++@dataclass
++class DirectTeleopJointOverrideStep(ProcessorStep):
++    """Pass calibrated teleoperator joint targets directly to the robot during human intervention."""
++
++    teleop_device: Teleoperator | None
++    motor_names: list[str]
++
++    def __call__(self, transition: EnvTransition) -> EnvTransition:
++        if self.teleop_device is None or not hasattr(self.teleop_device, "get_last_joint_action"):
++            return transition
++        # In 3-DoF ee_delta mode, let U-Arm go through the vanilla IK pipeline (translation only, no rotation).
++        if getattr(getattr(self.teleop_device, "config", None), "action_mode", None) == "ee_delta":
++            return transition
++        info = transition.get(TransitionKey.INFO) or {}
++        if not info.get(TeleopEvents.IS_INTERVENTION, False):
++            return transition
++        joint_action = self.teleop_device.get_last_joint_action()
++        if not joint_action:
++            return transition
++
++        new_transition = transition.copy()
++        action = dict(new_transition.get(TransitionKey.ACTION) or {})
++        q_target = []
++        for name in self.motor_names:
++            key = f"{name}.pos"
++            if key in joint_action:
++                action[key] = float(joint_action[key])
++            if name != "gripper":
++                q_target.append(float(action[key]))
++        new_transition[TransitionKey.ACTION] = action
++
++        complementary_data = dict(new_transition.get(TransitionKey.COMPLEMENTARY_DATA) or {})
++        complementary_data["IK_solution"] = np.asarray(q_target, dtype=float)
++        new_transition[TransitionKey.COMPLEMENTARY_DATA] = complementary_data
++        return new_transition
++
++    def transform_features(self, features):
++        return features
++
++
+ @dataclass
+ class DatasetConfig:
+     """Configuration for dataset creation and management."""
+@@ -105,19 +349,45 @@ class GymManipulatorConfig:
+     device: str = "cpu"
+ 
+ 
++def _robot_motor_names(robot: Robot) -> list[str]:
++    """Return ordered motor/joint names for bus-backed and bus-free robots (e.g., FR3)."""
++    if hasattr(robot, "bus"):
++        return list(robot.bus.motors.keys())
++    return [key.removesuffix(".pos") for key in robot.action_features if key.endswith(".pos")]
++
++
+ def reset_follower_position(robot_arm: Robot, target_position: np.ndarray) -> None:
+     """Reset robot arm to target position using smooth trajectory."""
+-    current_position_dict = robot_arm.bus.sync_read("Present_Position")
+-    current_position = np.array(
+-        [current_position_dict[name] for name in current_position_dict], dtype=np.float32
+-    )
+-    trajectory = torch.from_numpy(
+-        np.linspace(current_position, target_position, 50)
+-    )  # NOTE: 30 is just an arbitrary number
++    if hasattr(robot_arm, "bus"):
++        current_position_dict = robot_arm.bus.sync_read("Present_Position")
++        current_position = np.array(
++            [current_position_dict[name] for name in current_position_dict], dtype=np.float32
++        )
++        trajectory = torch.from_numpy(
++            np.linspace(current_position, target_position, 50)
++        )  # NOTE: 30 is just an arbitrary number
++        for pose in trajectory:
++            action_dict = dict(zip(current_position_dict, pose, strict=False))
++            robot_arm.bus.sync_write("Goal_Position", action_dict)
++            precise_sleep(0.015)
++        return
++
++    motor_names = _robot_motor_names(robot_arm)
++    obs = robot_arm.get_observation()
++    current_position = np.array([float(obs[f"{name}.pos"]) for name in motor_names], dtype=np.float32)
++    target = np.asarray(target_position, dtype=np.float32)
++    if len(target) < len(motor_names) and "gripper" in motor_names:
++        target = np.append(target, float(obs["gripper.pos"]))
++    trajectory = np.linspace(current_position, target, 50)
+     for pose in trajectory:
+-        action_dict = dict(zip(current_position_dict, pose, strict=False))
+-        robot_arm.bus.sync_write("Goal_Position", action_dict)
++        action_dict = {
++            f"{name}.pos": float(target[i] if name == "gripper" else pose[i])
++            for i, name in enumerate(motor_names)
++        }
++        robot_arm.send_action(action_dict)
+         precise_sleep(0.015)
++    if "gripper" in motor_names and hasattr(robot_arm, "reset_gripper"):
++        robot_arm.reset_gripper(float(target[motor_names.index("gripper")]))
+ 
+ 
+ class RobotEnv(gym.Env):
+@@ -153,7 +423,6 @@ class RobotEnv(gym.Env):
+         self.current_step = 0
+         self.episode_data = None
+ 
+-        self._joint_names = [f"{key}.pos" for key in self.robot.bus.motors]
+         self._image_keys = self.robot.cameras.keys()
+ 
+         self.reset_pose = reset_pose
+@@ -161,11 +430,78 @@ class RobotEnv(gym.Env):
+ 
+         self.use_gripper = use_gripper
+ 
+-        self._joint_names = list(self.robot.bus.motors.keys())
++        self._joint_names = _robot_motor_names(self.robot)
+         self._raw_joint_positions = None
++        self._mp4_queue: queue.Queue | None = None
++        self._mp4_thread: threading.Thread | None = None
++        self._mp4_path: Path | None = None
++        self._init_mp4_writer()
+ 
+         self._setup_spaces()
+ 
++    def _init_mp4_writer(self) -> None:
++        spec = os.environ.get("HILSERL_RECORD_MP4", "").strip()
++        if not spec or spec in ("0", "false", "False") or "front" not in self._image_keys:
++            return
++        if spec in ("1", "true", "True"):
++            out_dir = Path("/home/young/VLA/outputs/train/hilserl_videos")
++            out_dir.mkdir(parents=True, exist_ok=True)
++            self._mp4_path = out_dir / f"front_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
++        else:
++            self._mp4_path = Path(spec)
++            self._mp4_path.parent.mkdir(parents=True, exist_ok=True)
++
++        self._mp4_queue = queue.Queue(maxsize=128)
++        mp4_path = self._mp4_path
++        mp4_queue = self._mp4_queue
++
++        def _writer_loop() -> None:
++            import cv2
++
++            writer = None
++            try:
++                while True:
++                    item = mp4_queue.get()
++                    if item is None:
++                        break
++                    if writer is None:
++                        h, w = item.shape[:2]
++                        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
++                        writer = cv2.VideoWriter(str(mp4_path), fourcc, 10.0, (w, h))
++                    writer.write(cv2.cvtColor(item, cv2.COLOR_RGB2BGR))
++            finally:
++                if writer is not None:
++                    writer.release()
++
++        self._mp4_thread = threading.Thread(target=_writer_loop, daemon=True)
++        self._mp4_thread.start()
++        logging.info(f"[RobotEnv] Recording front camera MP4 (async) to {self._mp4_path}")
++        atexit.register(self._release_mp4_writer)
++
++    def _release_mp4_writer(self) -> None:
++        if self._mp4_queue is not None and self._mp4_thread is not None:
++            try:
++                self._mp4_queue.put_nowait(None)
++            except queue.Full:
++                pass
++            self._mp4_thread.join(timeout=5.0)
++            self._mp4_thread = None
++            self._mp4_queue = None
++            logging.info(f"[RobotEnv] Saved front camera MP4 to {self._mp4_path}")
++
++    def _record_front_frame(self, obs: RobotObservation) -> None:
++        if self._mp4_queue is None:
++            return
++        pixels = obs.get("pixels") or {}
++        frame = pixels.get("front")
++        if frame is None:
++            return
++        arr = frame.numpy() if isinstance(frame, torch.Tensor) else np.asarray(frame)
++        try:
++            self._mp4_queue.put_nowait(arr.copy())
++        except queue.Full:
++            pass
++
+     def _get_observation(self) -> RobotObservation:
+         """Get current robot observation including joint positions and camera images."""
+         obs_dict = self.robot.get_observation()
+@@ -221,6 +557,19 @@ class RobotEnv(gym.Env):
+             dtype=np.float32,
+         )
+ 
++    def _build_raw_joint_positions(self, obs: RobotObservation) -> dict[str, Any]:
++        raw = {f"{key}.pos": obs[f"{key}.pos"] for key in self._joint_names}
++        gripper_closed: bool | None = getattr(self.robot, "_gripper_closed", None)
++        if gripper_closed is None and getattr(self.robot, "_gripper", None) is not None:
++            try:
++                g_state = self.robot._gripper.get_state()
++                gripper_closed = bool(g_state.get("is_grasped")) or float(g_state.get("width", 0.08)) < 0.075
++            except Exception:
++                gripper_closed = None
++        if gripper_closed is not None:
++            raw["gripper.closed"] = bool(gripper_closed)
++        return raw
++
+     def reset(
+         self, *, seed: int | None = None, options: dict[str, Any] | None = None
+     ) -> tuple[RobotObservation, dict[str, Any]]:
+@@ -249,18 +598,19 @@ class RobotEnv(gym.Env):
+         self.current_step = 0
+         self.episode_data = None
+         obs = self._get_observation()
+-        self._raw_joint_positions = {f"{key}.pos": obs[f"{key}.pos"] for key in self._joint_names}
++        self._raw_joint_positions = self._build_raw_joint_positions(obs)
+         return obs, {TeleopEvents.IS_INTERVENTION: False}
+ 
+     def step(self, action) -> tuple[RobotObservation, float, bool, bool, dict[str, Any]]:
+         """Execute one environment step with given action."""
+-        joint_targets_dict = {f"{key}.pos": action[i] for i, key in enumerate(self.robot.bus.motors.keys())}
++        joint_targets_dict = {f"{key}.pos": float(action[i]) for i, key in enumerate(self._joint_names)}
+ 
+         self.robot.send_action(joint_targets_dict)
+ 
+         obs = self._get_observation()
++        self._record_front_frame(obs)
+ 
+-        self._raw_joint_positions = {f"{key}.pos": obs[f"{key}.pos"] for key in self._joint_names}
++        self._raw_joint_positions = self._build_raw_joint_positions(obs)
+ 
+         if self.display_cameras:
+             self.render()
+@@ -293,6 +643,7 @@ class RobotEnv(gym.Env):
+ 
+     def close(self) -> None:
+         """Close environment and disconnect robot."""
++        self._release_mp4_writer()
+         if self.robot.is_connected:
+             self.robot.disconnect()
+ 
+@@ -344,12 +695,14 @@ def make_robot_env(cfg: HILSerlRobotEnvConfig) -> tuple[gym.Env, Any]:
+         cfg.processor.observation.display_cameras if cfg.processor.observation is not None else False
+     )
+     reset_pose = cfg.processor.reset.fixed_reset_joint_positions if cfg.processor.reset is not None else None
++    reset_time_s = cfg.processor.reset.reset_time_s if cfg.processor.reset is not None else 5.0
+ 
+     env = RobotEnv(
+         robot=robot,
+         use_gripper=use_gripper,
+         display_cameras=display_cameras,
+         reset_pose=reset_pose,
++        reset_time_s=reset_time_s,
+     )
+ 
+     return env, teleop_device
+@@ -408,16 +761,28 @@ def make_processors(
+ 
+     # Full processor pipeline for real robot environment
+     # Get robot and motor information for kinematics
+-    motor_names = list(env.robot.bus.motors.keys())
++    motor_names = _robot_motor_names(env.robot)
+ 
+     # Set up kinematics solver if inverse kinematics is configured
+     kinematics_solver = None
++    franka_6d_mode = False
+     if cfg.processor.inverse_kinematics is not None:
+-        kinematics_solver = RobotKinematics(
+-            urdf_path=cfg.processor.inverse_kinematics.urdf_path,
+-            target_frame_name=cfg.processor.inverse_kinematics.target_frame_name,
+-            joint_names=motor_names,
+-        )
++        if getattr(env.robot, "name", None) == "franka":
++            from lerobot_robot_franka.cartesian import FrankaKinematics
++
++            step_sizes = cfg.processor.inverse_kinematics.end_effector_step_sizes or {}
++            franka_6d_mode = "wx" in step_sizes
++            kinematics_solver = FrankaKinematics(
++                joint_names=motor_names,
++                natural_tabletop_posture=False,
++                nullspace_posture=True,
++            )
++        else:
++            kinematics_solver = RobotKinematics(
++                urdf_path=cfg.processor.inverse_kinematics.urdf_path,
++                target_frame_name=cfg.processor.inverse_kinematics.target_frame_name,
++                joint_names=motor_names,
++            )
+ 
+     env_pipeline_steps = [VanillaObservationProcessorStep()]
+ 
+@@ -431,12 +796,20 @@ def make_processors(
+         cfg.processor.observation is not None and cfg.processor.observation.add_ee_pose_to_observation
+     )
+     if kinematics_solver is not None and add_ee_pose:
+-        env_pipeline_steps.append(
+-            ForwardKinematicsJointsToEEObservation(
+-                kinematics=kinematics_solver,
+-                motor_names=motor_names,
++        if franka_6d_mode:
++            env_pipeline_steps.append(
++                FrankaEE6DObservationStep(
++                    kinematics=kinematics_solver,
++                    motor_names=motor_names,
++                )
++            )
++        else:
++            env_pipeline_steps.append(
++                ForwardKinematicsJointsToEEObservation(
++                    kinematics=kinematics_solver,
++                    motor_names=motor_names,
++                )
+             )
+-        )
+ 
+     if cfg.processor.image_preprocessing is not None:
+         env_pipeline_steps.append(
+@@ -495,33 +868,58 @@ def make_processors(
+ 
+     # Replace InverseKinematicsProcessor with new kinematic processors
+     if cfg.processor.inverse_kinematics is not None and kinematics_solver is not None:
+-        # Add EE bounds and safety processor
+-        inverse_kinematics_steps = [
+-            MapTensorToDeltaActionDictStep(
+-                use_gripper=cfg.processor.gripper.use_gripper if cfg.processor.gripper is not None else False
+-            ),
+-            MapDeltaActionToRobotActionStep(),
+-            EEReferenceAndDelta(
+-                kinematics=kinematics_solver,
+-                end_effector_step_sizes=cfg.processor.inverse_kinematics.end_effector_step_sizes,
++        if franka_6d_mode:
++            action_pipeline_steps.append(
++                FrankaEE6DActionToJointStep(
++                    kinematics=kinematics_solver,
++                    teleop_device=teleop_device,
++                    motor_names=motor_names,
++                    end_effector_bounds=cfg.processor.inverse_kinematics.end_effector_bounds,
++                    end_effector_step_sizes=cfg.processor.inverse_kinematics.end_effector_step_sizes,
++                    max_policy_joint_step_rad=0.08,
++                    max_tilt_rad=1.3,
++                    max_gripper_pos=cfg.processor.max_gripper_pos or 0.08,
++                )
++            )
++        else:
++            # Add EE bounds and safety processor
++            inverse_kinematics_steps = [
++                MapTensorToDeltaActionDictStep(
++                    use_gripper=cfg.processor.gripper.use_gripper if cfg.processor.gripper is not None else False
++                ),
++                MapDeltaActionToRobotActionStep(),
++                EEReferenceAndDelta(
++                    kinematics=kinematics_solver,
++                    end_effector_step_sizes=cfg.processor.inverse_kinematics.end_effector_step_sizes,
++                    motor_names=motor_names,
++                    use_latched_reference=False,
++                    use_ik_solution=True,
++                ),
++                EEBoundsAndSafety(
++                    end_effector_bounds=cfg.processor.inverse_kinematics.end_effector_bounds,
++                    raise_on_jump=False,
++                ),
++                GripperVelocityToJoint(
++                    clip_max=cfg.processor.max_gripper_pos,
++                    speed_factor=1.0,
++                    discrete_gripper=True,
++                    invert_gripper_sign=(getattr(env.robot, "name", None) != "franka"),
++                ),
++                InverseKinematicsRLStep(
++                    kinematics=kinematics_solver, motor_names=motor_names, initial_guess_current_joints=False
++                ),
++                DirectTeleopJointOverrideStep(teleop_device=teleop_device, motor_names=motor_names),
++            ]
++            action_pipeline_steps.extend(inverse_kinematics_steps)
++            action_pipeline_steps.append(RobotActionToPolicyActionProcessorStep(motor_names=motor_names))
++    else:
++        action_pipeline_steps.append(
++            JointActionSafetyProcessorStep(
+                 motor_names=motor_names,
+-                use_latched_reference=False,
+-                use_ik_solution=True,
+-            ),
+-            EEBoundsAndSafety(
+-                end_effector_bounds=cfg.processor.inverse_kinematics.end_effector_bounds,
+-            ),
+-            GripperVelocityToJoint(
+-                clip_max=cfg.processor.max_gripper_pos,
+-                speed_factor=1.0,
+-                discrete_gripper=True,
+-            ),
+-            InverseKinematicsRLStep(
+-                kinematics=kinematics_solver, motor_names=motor_names, initial_guess_current_joints=False
+-            ),
+-        ]
+-        action_pipeline_steps.extend(inverse_kinematics_steps)
+-        action_pipeline_steps.append(RobotActionToPolicyActionProcessorStep(motor_names=motor_names))
++                max_policy_joint_step_rad=0.06,
++                max_gripper_pos=cfg.processor.max_gripper_pos or 0.08,
++            )
++        )
+ 
+     return DataProcessorPipeline(
+         steps=env_pipeline_steps, to_transition=identity_transition, to_output=identity_transition
+@@ -611,6 +1009,65 @@ def reset_and_build_transition(
+     return env_processor(data=transition)
+ 
+ 
++def wait_while_teleop_paused(
++    env: gym.Env,
++    teleop_device: Teleoperator | None,
++    transition: EnvTransition,
++    env_processor: DataProcessorPipeline[EnvTransition, EnvTransition],
++    action_processor: DataProcessorPipeline[EnvTransition, EnvTransition],
++    fps: float = 10.0,
++    shutdown_event: Any = None,
++) -> EnvTransition:
++    """Hold robot in place during DAgger PAUSED phase without advancing episode steps or buffers."""
++    if teleop_device is None or not getattr(teleop_device, "is_paused", False):
++        return transition
++
++    while getattr(teleop_device, "is_paused", False):
++        if shutdown_event is not None and shutdown_event.is_set():
++            return transition
++        if hasattr(env, "robot") and hasattr(env.robot, "hold"):
++            env.robot.hold()
++        if getattr(env, "display_cameras", False):
++            env.render()
++        precise_sleep(1.0 / max(float(fps), 1.0))
++
++    for step in getattr(action_processor, "steps", []):
++        if isinstance(
++            step,
++            (EEReferenceAndDelta, EEBoundsAndSafety, GripperVelocityToJoint, InverseKinematicsRLStep),
++        ):
++            step.reset()
++
++    complementary_data = dict(transition.get(TransitionKey.COMPLEMENTARY_DATA) or {})
++    complementary_data.pop("IK_solution", None)
++
++    if hasattr(env, "_get_observation"):
++        obs = env._get_observation()
++        if hasattr(env, "_build_raw_joint_positions"):
++            env._raw_joint_positions = env._build_raw_joint_positions(obs)
++            complementary_data["raw_joint_positions"] = env._raw_joint_positions
++        elif hasattr(env, "_joint_names"):
++            env._raw_joint_positions = {f"{key}.pos": obs[f"{key}.pos"] for key in env._joint_names}
++            complementary_data["raw_joint_positions"] = env._raw_joint_positions
++        saved_steps = [
++            (step, step.current_step)
++            for step in getattr(env_processor, "steps", [])
++            if isinstance(step, TimeLimitProcessorStep)
++        ]
++        refreshed = create_transition(
++            observation=obs,
++            info=dict(transition.get(TransitionKey.INFO) or {}),
++            complementary_data=complementary_data,
++        )
++        transition = env_processor(data=refreshed)
++        for step, count in saved_steps:
++            step.current_step = count
++    else:
++        transition[TransitionKey.COMPLEMENTARY_DATA] = complementary_data
++
++    return transition
++
++
+ def control_loop(
+     env: gym.Env,
+     env_processor: DataProcessorPipeline[EnvTransition, EnvTransition],
+@@ -694,6 +1151,14 @@ def control_loop(
+ 
+     try:
+         while episode_idx < cfg.dataset.num_episodes_to_record:
++            transition = wait_while_teleop_paused(
++                env=env,
++                teleop_device=teleop_device,
++                transition=transition,
++                env_processor=env_processor,
++                action_processor=action_processor,
++                fps=cfg.env.fps,
++            )
+             step_start_time = time.perf_counter()
+ 
+             # Create a neutral action (no movement)
+@@ -721,21 +1186,31 @@ def control_loop(
+                 action_to_record = transition[TransitionKey.COMPLEMENTARY_DATA].get(
+                     "teleop_action", transition[TransitionKey.ACTION]
+                 )
+-                frame = {
+-                    **observation,
+-                    ACTION: action_to_record.cpu(),
+-                    REWARD: np.array([transition[TransitionKey.REWARD]], dtype=np.float32),
+-                    DONE: np.array([terminated or truncated], dtype=bool),
+-                }
+-                if use_gripper:
+-                    discrete_penalty = transition[TransitionKey.COMPLEMENTARY_DATA].get(
+-                        "discrete_penalty", 0.0
+-                    )
+-                    frame["complementary_info.discrete_penalty"] = np.array(
+-                        [discrete_penalty], dtype=np.float32
+-                    )
+-
+-                if dataset is not None:
++                act_flat = action_to_record.detach().cpu().reshape(-1)
++                is_intervention = bool(transition[TransitionKey.INFO].get(TeleopEvents.IS_INTERVENTION, False))
++                is_idle_intervention = (
++                    is_intervention
++                    and not terminated
++                    and not truncated
++                    and float(transition[TransitionKey.REWARD]) <= 0.5
++                    and act_flat.numel() >= 3
++                    and bool(torch.all(act_flat[:3].abs() < 1e-6))
++                    and (act_flat.numel() < 4 or abs(float(act_flat[3]) - 1.0) < 1e-6)
++                )
++                if dataset is not None and not is_idle_intervention:
++                    frame = {
++                        **observation,
++                        ACTION: action_to_record.cpu(),
++                        REWARD: np.array([transition[TransitionKey.REWARD]], dtype=np.float32),
++                        DONE: np.array([terminated or truncated], dtype=bool),
++                    }
++                    if use_gripper:
++                        discrete_penalty = transition[TransitionKey.COMPLEMENTARY_DATA].get(
++                            "discrete_penalty", 0.0
++                        )
++                        frame["complementary_info.discrete_penalty"] = np.array(
++                            [discrete_penalty], dtype=np.float32
++                        )
+                     frame["task"] = cfg.dataset.task
+                     dataset.add_frame(frame)
+ 
+@@ -765,13 +1240,14 @@ def control_loop(
+             # Maintain fps timing
+             precise_sleep(max(dt - (time.perf_counter() - step_start_time), 0.0))
+     finally:
+-        if dataset is not None and dataset.writer is not None and dataset.writer.image_writer is not None:
+-            logging.info("Waiting for image writer to finish...")
+-            dataset.writer.image_writer.stop()
++        if dataset is not None:
++            if dataset.writer is not None and dataset.writer.image_writer is not None:
++                logging.info("Waiting for image writer to finish...")
++                dataset.writer.image_writer.stop()
++            logging.info("Finalizing dataset...")
++            dataset.finalize()
+ 
+     if dataset is not None and cfg.dataset.push_to_hub:
+-        logging.info("Finalizing dataset before pushing to hub")
+-        dataset.finalize()
+         logging.info("Pushing dataset to hub")
+         dataset.push_to_hub()
+ 
+@@ -822,4 +1298,7 @@ def main(cfg: GymManipulatorConfig) -> None:
+ 
+ 
+ if __name__ == "__main__":
++    from lerobot.utils import register_third_party_plugins
++
++    register_third_party_plugins()
+     main()
+diff --git a/src/lerobot/rl/learner.py b/src/lerobot/rl/learner.py
+index 167651b71..2907a309b 100644
+--- a/src/lerobot/rl/learner.py
++++ b/src/lerobot/rl/learner.py
+@@ -86,7 +86,7 @@ from lerobot.datasets import LeRobotDataset, make_dataset
+ from lerobot.optim import load_optimizer_state
+ from lerobot.policies import make_policy, make_pre_post_processors
+ from lerobot.robots import so_follower  # noqa: F401
+-from lerobot.teleoperators import gamepad, so_leader  # noqa: F401
++from lerobot.teleoperators import gamepad, keyboard, so_leader  # noqa: F401
+ from lerobot.teleoperators.utils import TeleopEvents
+ from lerobot.transport.utils import (
+     MAX_MESSAGE_SIZE,
+@@ -639,14 +639,22 @@ def save_training_checkpoint(
+ 
+     if offline_replay_buffer is not None:
+         dataset_offline_dir = os.path.join(cfg.output_dir, "dataset_offline")
+-        if os.path.exists(dataset_offline_dir) and os.path.isdir(dataset_offline_dir):
+-            shutil.rmtree(dataset_offline_dir)
+-
+-        offline_replay_buffer.to_lerobot_dataset(
+-            cfg.dataset.repo_id,
+-            fps=fps,
+-            root=dataset_offline_dir,
+-        )
++        dataset_offline_tmp = f"{dataset_offline_dir}.tmp"
++        if os.path.exists(dataset_offline_tmp) and os.path.isdir(dataset_offline_tmp):
++            shutil.rmtree(dataset_offline_tmp)
++        try:
++            offline_replay_buffer.to_lerobot_dataset(
++                cfg.dataset.repo_id,
++                fps=fps,
++                root=dataset_offline_tmp,
++            )
++            if os.path.exists(dataset_offline_dir) and os.path.isdir(dataset_offline_dir):
++                shutil.rmtree(dataset_offline_dir)
++            os.replace(dataset_offline_tmp, dataset_offline_dir)
++        except Exception as e:
++            logging.warning(f"Failed to save dataset_offline (continuing without crashing): {e}")
++            if os.path.exists(dataset_offline_tmp) and os.path.isdir(dataset_offline_tmp):
++                shutil.rmtree(dataset_offline_tmp, ignore_errors=True)
+ 
+     logging.info("Resume training")
+ 
+@@ -858,12 +866,19 @@ def initialize_offline_replay_buffer(
+     Returns:
+         ReplayBuffer: Initialized offline replay buffer
+     """
+-    if not cfg.resume:
+-        logging.info("make_dataset offline buffer")
++    dataset_offline_path = os.path.join(cfg.output_dir, "dataset_offline")
++    has_saved_offline = os.path.isdir(os.path.join(dataset_offline_path, "data"))
++    if not cfg.resume or not has_saved_offline:
++        if cfg.resume and not has_saved_offline:
++            logging.warning(
++                f"Saved offline dataset at {dataset_offline_path} is missing or incomplete; "
++                "falling back to make_dataset(cfg)."
++            )
++        else:
++            logging.info("make_dataset offline buffer")
+         offline_dataset = make_dataset(cfg)
+     else:
+         logging.info("load offline dataset")
+-        dataset_offline_path = os.path.join(cfg.output_dir, "dataset_offline")
+         offline_dataset = LeRobotDataset(
+             repo_id=cfg.dataset.repo_id,
+             root=dataset_offline_path,
+@@ -1027,5 +1042,8 @@ def process_interaction_messages(
+ 
+ 
+ if __name__ == "__main__":
++    from lerobot.utils import register_third_party_plugins
++
++    register_third_party_plugins()
+     train_cli()
+     logging.info("[LEARNER] main finished")
 diff --git a/src/lerobot/robots/robot.py b/src/lerobot/robots/robot.py
 index 49520e431..ac8b94159 100644
 --- a/src/lerobot/robots/robot.py
@@ -195,6 +1319,60 @@ index 49520e431..ac8b94159 100644
      def __init__(self, config: RobotConfig):
          self.robot_type = self.name
          self.id = config.id
+diff --git a/src/lerobot/robots/so_follower/robot_kinematic_processor.py b/src/lerobot/robots/so_follower/robot_kinematic_processor.py
+index 150cf8380..706473137 100644
+--- a/src/lerobot/robots/so_follower/robot_kinematic_processor.py
++++ b/src/lerobot/robots/so_follower/robot_kinematic_processor.py
+@@ -394,6 +394,8 @@ class GripperVelocityToJoint(RobotActionProcessorStep):
+     clip_min: float = 0.0
+     clip_max: float = 100.0
+     discrete_gripper: bool = False
++    invert_gripper_sign: bool = True
++    _last_gripper_pos: float | None = field(default=None, init=False, repr=False)
+ 
+     def action(self, action: RobotAction) -> RobotAction:
+         raw_observation = self.transition.get(TransitionKey.OBSERVATION)
+@@ -413,19 +415,31 @@ class GripperVelocityToJoint(RobotActionProcessorStep):
+             raise ValueError("Joints observation is require for computing robot kinematics")
+ 
+         if self.discrete_gripper:
+-            # Map discrete command {0=close, 1=stay, 2=open} -> signed velocity.
+-            # Negation accounts for SO100 sign (joint position increases on close).
+-            #   0 -> +clip_max (close), 1 -> 0 (stay), 2 -> -clip_max (open)
+-            gripper_vel = -(gripper_vel - 1) * self.clip_max
+-
+-        # Compute desired gripper position
+-        delta = gripper_vel * float(self.speed_factor)
+-        # TODO: This assumes gripper is the last specified joint in the robot
+-        gripper_pos = float(np.clip(q_raw[-1] + delta, self.clip_min, self.clip_max))
++            if abs(float(gripper_vel) - 1.0) < 0.25:
++                # Stay: hold the last commanded gripper target rather than chasing stale/noisy readings.
++                gripper_pos = (
++                    float(np.clip(q_raw[-1], self.clip_min, self.clip_max))
++                    if self._last_gripper_pos is None
++                    else self._last_gripper_pos
++                )
++            else:
++                sign = -1.0 if self.invert_gripper_sign else 1.0
++                signed_vel = sign * (float(gripper_vel) - 1.0) * self.clip_max
++                base = float(q_raw[-1]) if self._last_gripper_pos is None else self._last_gripper_pos
++                gripper_pos = float(np.clip(base + signed_vel * float(self.speed_factor), self.clip_min, self.clip_max))
++        else:
++            delta = float(gripper_vel) * float(self.speed_factor)
++            gripper_pos = float(np.clip(q_raw[-1] + delta, self.clip_min, self.clip_max))
++
++        self._last_gripper_pos = gripper_pos
+         action["ee.gripper_pos"] = gripper_pos
+ 
+         return action
+ 
++    def reset(self) -> None:
++        """Reset cached gripper target across episodes or pause transitions."""
++        self._last_gripper_pos = None
++
+     def transform_features(
+         self, features: dict[PipelineFeatureType, dict[str, PolicyFeature]]
+     ) -> dict[PipelineFeatureType, dict[str, PolicyFeature]]:
 diff --git a/src/lerobot/rollout/configs.py b/src/lerobot/rollout/configs.py
 index 3057b32c5..ac1750799 100644
 --- a/src/lerobot/rollout/configs.py
@@ -328,8 +1506,60 @@ index b914df826..f164c5661 100644
 +        elif wrapper is not None:
 +            _disconnect_setup_hardware(wrapper.inner, teleop)
          raise
+diff --git a/src/lerobot/rollout/robot_wrapper.py b/src/lerobot/rollout/robot_wrapper.py
+index dcf2cd5ad..9fea66731 100644
+--- a/src/lerobot/rollout/robot_wrapper.py
++++ b/src/lerobot/rollout/robot_wrapper.py
+@@ -76,6 +76,26 @@ class ThreadSafeRobot:
+                 self._record_hardware_failure("send_action", exc)
+                 raise
+ 
++    def reset_gripper(self, width: float) -> float | None:
++        """Queue an explicit reset gripper target when the underlying driver supports it."""
++        reset_fn = getattr(self._robot, "reset_gripper", None)
++        if reset_fn is None:
++            return None
++        with self._lock:
++            try:
++                applied = reset_fn(width)
++                if (
++                    applied is not None
++                    and self._position_hold_enabled
++                    and self._last_applied_action is not None
++                    and "gripper.pos" in self._last_applied_action
++                ):
++                    self._last_applied_action["gripper.pos"] = float(applied)
++                return applied
++            except Exception as exc:
++                self._record_hardware_failure("reset_gripper", exc)
++                raise
++
+     def _record_hardware_failure(self, operation: str, error: Exception) -> None:
+         # Caller owns the I/O lock. Failed commands prohibit further shutdown movement.
+         if self._hardware_failure is None:
+diff --git a/src/lerobot/rollout/strategies/core.py b/src/lerobot/rollout/strategies/core.py
+index c7b467f61..b0f9ebe09 100644
+--- a/src/lerobot/rollout/strategies/core.py
++++ b/src/lerobot/rollout/strategies/core.py
+@@ -362,9 +362,15 @@ class RolloutStrategy(abc.ABC):
+                 t = step / steps
+                 interp = {}
+                 for k in current_pos:
+-                    interp[k] = current_pos[k] * (1 - t) + target[k] * t
++                    interp[k] = (
++                        target[k]
++                        if "gripper" in k
++                        else current_pos[k] * (1 - t) + target[k] * t
++                    )
+                 robot.send_action(interp)
+                 precise_sleep(1 / fps)
++            if "gripper.pos" in target and hasattr(robot, "reset_gripper"):
++                robot.reset_gripper(target["gripper.pos"])
+         except Exception as e:
+             logger.warning("Could not return to initial position: %s", e)
+             return False
 diff --git a/src/lerobot/rollout/strategies/dagger.py b/src/lerobot/rollout/strategies/dagger.py
-index 59016ddd8..b1785fe21 100644
+index 59016ddd8..829efa4a4 100644
 --- a/src/lerobot/rollout/strategies/dagger.py
 +++ b/src/lerobot/rollout/strategies/dagger.py
 @@ -19,11 +19,12 @@ imitation learning.  Alternates between autonomous policy execution and
@@ -363,7 +1593,16 @@ index 59016ddd8..b1785fe21 100644
  
          # Session-level flags
          self.stop_recording = Event()
-@@ -159,12 +162,35 @@ class DAggerEvents:
+@@ -142,7 +145,7 @@ class DAggerEvents:
+         from the current phase, preventing impossible state changes.
+         """
+         with self._lock:
+-            if (self._phase, event) in _DAGGER_TRANSITIONS:
++            if not self._pending_discard and (self._phase, event) in _DAGGER_TRANSITIONS:
+                 self._pending_transition = event
+ 
+     def consume_transition(self) -> tuple[DAggerPhase, DAggerPhase] | None:
+@@ -159,12 +162,42 @@ class DAggerEvents:
              self._phase = new_phase
              return old_phase, new_phase
  
@@ -372,7 +1611,7 @@ index 59016ddd8..b1785fe21 100644
 +        with self._lock:
 +            self._pending_discard = True
 +
-+    def consume_discard(self) -> DAggerPhase | None:
++    def consume_discard(self, *, save_completed_correction: bool = False) -> DAggerPhase | None:
 +        """Consume a pending discard request (called from main loop).
 +
 +        Returns ``None`` if no discard was requested; otherwise transitions any
@@ -381,6 +1620,13 @@ index 59016ddd8..b1785fe21 100644
 +        """
 +        with self._lock:
 +            if not self._pending_discard:
++                return None
++            # Tab followed immediately by Left must commit the correction first.
++            if (
++                save_completed_correction
++                and self._phase == DAggerPhase.CORRECTING
++                and self._pending_transition == "correction"
++            ):
 +                return None
 +            self._pending_discard = False
 +            old_phase = self._phase
@@ -399,7 +1645,7 @@ index 59016ddd8..b1785fe21 100644
                  and not self.stop_recording.is_set()
              )
  
-@@ -173,6 +199,7 @@ class DAggerEvents:
+@@ -173,6 +206,7 @@ class DAggerEvents:
          with self._lock:
              self._phase = DAggerPhase.AUTONOMOUS
              self._pending_transition = None
@@ -407,7 +1653,7 @@ index 59016ddd8..b1785fe21 100644
          self.upload_requested.clear()
  
  
-@@ -182,7 +209,7 @@ class DAggerEvents:
+@@ -182,7 +216,7 @@ class DAggerEvents:
  
  
  def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
@@ -416,7 +1662,7 @@ index 59016ddd8..b1785fe21 100644
  
      Backend selection (pynput on X11 / trusted-macOS / Windows, a terminal reader on
      Wayland / headless TTY) is delegated to :func:`create_key_listener`. Returns the
-@@ -193,6 +220,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -193,6 +227,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
          cfg.pause_resume: "pause_resume",
          cfg.correction: "correction",
      }
@@ -425,7 +1671,7 @@ index 59016ddd8..b1785fe21 100644
  
      def dispatch(name: str) -> None:
          """Apply a resolved key name to the DAgger events."""
-@@ -202,6 +231,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -202,6 +238,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
              return
          if name in key_to_event:
              events.request_transition(key_to_event[name])
@@ -434,7 +1680,7 @@ index 59016ddd8..b1785fe21 100644
          if name == cfg.upload:
              events.upload_requested.set()
  
-@@ -209,13 +240,13 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -209,13 +247,13 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
          dispatch,
          controls_help=(
              f"pause_resume='{cfg.pause_resume}', correction='{cfg.correction}', "
@@ -450,7 +1696,7 @@ index 59016ddd8..b1785fe21 100644
  
      Returns the pedal listener thread (or ``None`` if evdev is unavailable).
      """
-@@ -223,10 +254,14 @@ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread |
+@@ -223,10 +261,14 @@ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread |
          cfg.pause_resume: "pause_resume",
          cfg.correction: "correction",
      }
@@ -465,7 +1711,7 @@ index 59016ddd8..b1785fe21 100644
          if code == cfg.upload:
              events.upload_requested.set()
  
-@@ -265,10 +300,46 @@ class DAggerStrategy(RolloutStrategy):
+@@ -265,10 +307,46 @@ class DAggerStrategy(RolloutStrategy):
          self._pending_push: Future[None] | None = None
          self._needs_push = Event()
          self._episode_lock = Lock()
@@ -512,7 +1758,7 @@ index 59016ddd8..b1785fe21 100644
          dataset_cfg = self._require_dataset_cfg(ctx.runtime.cfg)
          if self.config.num_episodes is None:
              self.config.num_episodes = dataset_cfg.num_episodes
-@@ -343,6 +414,61 @@ class DAggerStrategy(RolloutStrategy):
+@@ -343,6 +421,61 @@ class DAggerStrategy(RolloutStrategy):
          )
          logger.info("DAgger strategy teardown complete")
  
@@ -535,7 +1781,7 @@ index 59016ddd8..b1785fe21 100644
 +        position, and leaves the loop in ``PAUSED`` for environment reset until
 +        the operator presses ``resume`` (default: Right arrow).
 +        """
-+        old_phase = self._events.consume_discard()
++        old_phase = self._events.consume_discard(save_completed_correction=continuous)
 +        if old_phase is None:
 +            return False, last_action
 +
@@ -574,7 +1820,7 @@ index 59016ddd8..b1785fe21 100644
      # ------------------------------------------------------------------
      # Continuous recording mode (record_autonomous=True)
      # ------------------------------------------------------------------
-@@ -372,6 +498,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -372,6 +505,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -584,7 +1830,7 @@ index 59016ddd8..b1785fe21 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -391,6 +520,19 @@ class DAggerStrategy(RolloutStrategy):
+@@ -391,6 +527,19 @@ class DAggerStrategy(RolloutStrategy):
                          logger.info("Duration limit reached (%.0fs)", cfg.duration)
                          break
  
@@ -604,7 +1850,24 @@ index 59016ddd8..b1785fe21 100644
                      # Process transitions
                      transition = events.consume_transition()
                      if transition is not None:
-@@ -564,6 +706,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -490,11 +639,12 @@ class DAggerStrategy(RolloutStrategy):
+ 
+                         engine.pump_query(obs_processed)
+ 
+-                    # Episode rotation derived from the video file-size target.
+-                    # Saving is deferred while a correction is ongoing so the
+-                    # episode boundary lands on a clean autonomous frame.
++                    # Completing a correction commits the preceding autonomous frames
++                    # together with the intervention, even below the rotation threshold.
++                    completed_correction = transition == (DAggerPhase.CORRECTING, DAggerPhase.PAUSED)
+                     elapsed = time.perf_counter() - episode_start
+-                    if elapsed >= episode_duration_s and phase != DAggerPhase.CORRECTING:
++                    rotation_due = elapsed >= episode_duration_s and phase != DAggerPhase.CORRECTING
++                    if (completed_correction or rotation_due) and dataset.has_pending_frames():
+                         with (
+                             self._pause_for_recording(ctx, resume_allowed=events.permits_autonomous_motion),
+                             self._episode_lock,
+@@ -564,6 +714,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -614,7 +1877,7 @@ index 59016ddd8..b1785fe21 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -585,6 +730,17 @@ class DAggerStrategy(RolloutStrategy):
+@@ -585,6 +738,17 @@ class DAggerStrategy(RolloutStrategy):
                          logger.info("Duration limit reached (%.0fs)", cfg.duration)
                          break
  
@@ -632,7 +1895,7 @@ index 59016ddd8..b1785fe21 100644
                      # Process transitions
                      transition = events.consume_transition()
                      if transition is not None:
-@@ -765,7 +921,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -765,7 +929,9 @@ class DAggerStrategy(RolloutStrategy):
  
          elif old_phase == DAggerPhase.PAUSED and new_phase == DAggerPhase.CORRECTING:
              logger.info("Entering correction mode - human teleop control")
@@ -643,7 +1906,7 @@ index 59016ddd8..b1785fe21 100644
                  self.config.smooth_handover
                  and not teleop_supports_feedback(teleop)
                  and prev_action is not None
-@@ -782,10 +940,14 @@ class DAggerStrategy(RolloutStrategy):
+@@ -782,10 +948,14 @@ class DAggerStrategy(RolloutStrategy):
                  teleop.disable_torque()
  
          elif old_phase == DAggerPhase.CORRECTING and new_phase == DAggerPhase.PAUSED:
@@ -757,6 +2020,82 @@ index 69ed900b2..24861ec70 100644
  
          if cfg.dataset.push_to_hub:
              if dataset and dataset.num_episodes > 0:
+diff --git a/src/lerobot/scripts/lerobot_rollout.py b/src/lerobot/scripts/lerobot_rollout.py
+index 8417fb5ed..4932d0dc7 100644
+--- a/src/lerobot/scripts/lerobot_rollout.py
++++ b/src/lerobot/scripts/lerobot_rollout.py
+@@ -164,11 +164,17 @@ Usage examples
+     # add --display_mode=foxglove, then connect the Foxglove app to ws://127.0.0.1:8765.
+ """
+ 
++import json
+ import logging
++import math
++import sys
+ import threading
+ from collections.abc import Callable
++from pathlib import Path
+ from typing import cast
+ 
++import yaml
++
+ from lerobot.cameras.opencv import OpenCVCameraConfig  # noqa: F401
+ from lerobot.cameras.realsense import RealSenseCameraConfig  # noqa: F401
+ from lerobot.cameras.zmq import ZMQCameraConfig  # noqa: F401
+@@ -224,10 +230,39 @@ from lerobot.utils.visualization_utils import init_visualization, shutdown_visua
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _with_franka_rollout_motion_defaults(args: list[str]) -> list[str]:
++    """Apply the FR3 rollout motion cap for omitted CLI fields."""
++    config_path = parser.parse_arg("config_path", args)
++    file_robot: dict = {}
++    if config_path:
++        config = yaml.safe_load(Path(config_path).read_text()) or {}
++        if isinstance(config, dict) and isinstance(config.get("robot"), dict):
++            file_robot = config["robot"]
++    robot_type = parser.parse_arg("robot.type", args) or file_robot.get("type")
++    if robot_type != "franka":
++        return args
++
++    defaults = {
++        "maximum_joint_velocities": json.dumps([math.radians(45.0)] * 7),
++        "maximum_joint_acceleration": "4.0",
++    }
++    result = list(args)
++    for field, value in defaults.items():
++        if parser.parse_arg(f"robot.{field}", args) is None and field not in file_robot:
++            result.append(f"--robot.{field}={value}")
++    return result
++
++
+ @parser.wrap()
+ def rollout(cfg: RolloutConfig):
+     """Main entry point for policy deployment."""
+     init_logging(console_level=cfg.inference.log_level)
++    if cfg.robot is not None and cfg.robot.type == "franka":
++        logger.info(
++            "FR3 rollout motion limits: maximum_joint_velocities=%s maximum_joint_acceleration=%s rad/s²",
++            cfg.robot.maximum_joint_velocities or "FR3 nominal (None)",
++            cfg.robot.maximum_joint_acceleration,
++        )
+ 
+     if cfg.display_data:
+         logger.info(
+@@ -286,7 +321,12 @@ def rollout(cfg: RolloutConfig):
+ def main() -> None:
+     """CLI entry point for ``lerobot-rollout``."""
+     register_third_party_plugins()
+-    cast(Callable[[], None], rollout)()
++    original_argv = sys.argv
++    sys.argv = [original_argv[0], *_with_franka_rollout_motion_defaults(original_argv[1:])]
++    try:
++        cast(Callable[[], None], rollout)()
++    finally:
++        sys.argv = original_argv
+ 
+ 
+ if __name__ == "__main__":
 diff --git a/src/lerobot/scripts/lerobot_teleoperate.py b/src/lerobot/scripts/lerobot_teleoperate.py
 index b0f65f5b5..c29bda161 100644
 --- a/src/lerobot/scripts/lerobot_teleoperate.py
@@ -811,10 +2150,18 @@ index b0f65f5b5..c29bda161 100644
  
  def main():
 diff --git a/src/lerobot/teleoperators/keyboard/teleop_keyboard.py b/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
-index 460e97a88..97f8085e6 100644
+index 460e97a88..c7976aec1 100644
 --- a/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
 +++ b/src/lerobot/teleoperators/keyboard/teleop_keyboard.py
-@@ -180,31 +180,33 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+@@ -161,6 +161,7 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+         super().__init__(config)
+         self.config = config
+         self.misc_keys_queue: Queue[str | keyboard.Key | None] = Queue()
++        self._latched_intervention = False
+ 
+     @property
+     def action_features(self) -> dict:
+@@ -180,35 +181,40 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
      @check_if_not_connected
      def get_action(self) -> RobotAction:
          self._drain_pressed_keys()
@@ -825,8 +2172,8 @@ index 460e97a88..97f8085e6 100644
 +        pressed = self.current_pressed
 +        # Released keys remain in the state dictionary. Compute each axis from both
 +        # active states so stale releases cannot overwrite a held opposite key.
-+        delta_x = float(pressed.get(keyboard.Key.left, False)) - float(pressed.get(keyboard.Key.right, False))
-+        delta_y = float(pressed.get(keyboard.Key.down, False)) - float(pressed.get(keyboard.Key.up, False))
++        delta_x = float(pressed.get(keyboard.Key.up, False)) - float(pressed.get(keyboard.Key.down, False))
++        delta_y = float(pressed.get(keyboard.Key.left, False)) - float(pressed.get(keyboard.Key.right, False))
 +        delta_z = float(pressed.get(keyboard.Key.shift_r, False)) - float(
 +            pressed.get(keyboard.Key.shift, False)
 +        )
@@ -867,11 +2214,72 @@ index 460e97a88..97f8085e6 100644
 +            keyboard.Key.ctrl_r,
 +            keyboard.Key.ctrl_l,
 +        }
-+        for key, val in pressed.items():
-+            if val and key not in control_keys:
++        for key, val in list(pressed.items()):
++            if val and key in control_keys:
++                self._latched_intervention = True
++            elif val and key not in control_keys:
                  # If the key is pressed, add it to the misc_keys_queue
                  # this will record key presses that are not part of the delta_x, delta_y, delta_z
                  # this is useful for retrieving other events like interventions for RL, episode success, etc.
+                 self.misc_keys_queue.put(key)
++                pressed[key] = False
+ 
+         action_dict = {
+             "delta_x": delta_x,
+@@ -240,6 +246,7 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+                 - rerecord_episode: bool - Whether to rerecord the episode
+         """
+         if not self.is_connected:
++            self._latched_intervention = False
+             return {
+                 TeleopEvents.IS_INTERVENTION: False,
+                 TeleopEvents.TERMINATE_EPISODE: False,
+@@ -247,7 +254,8 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+                 TeleopEvents.RERECORD_EPISODE: False,
+             }
+ 
+-        # Check if any movement keys are currently pressed (indicates intervention)
++        self._drain_pressed_keys()
++        # Check if any movement keys are currently pressed (latches intervention until Space)
+         movement_keys = [
+             keyboard.Key.up,
+             keyboard.Key.down,
+@@ -258,9 +266,8 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+             keyboard.Key.ctrl_r,
+             keyboard.Key.ctrl_l,
+         ]
+-        is_intervention = any(self.current_pressed.get(key, False) for key in movement_keys)
+-
+-        self.current_pressed.clear()
++        if any(self.current_pressed.get(key, False) for key in movement_keys):
++            self._latched_intervention = True
+ 
+         # Check for episode control commands from misc_keys_queue
+         terminate_episode = False
+@@ -270,7 +277,9 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+         # Process any pending misc keys
+         while not self.misc_keys_queue.empty():
+             key = self.misc_keys_queue.get_nowait()
+-            if key == "s":
++            if key in (keyboard.Key.space, " "):
++                self._latched_intervention = False
++            elif key == "s":
+                 success = True
+             elif key == "r":
+                 terminate_episode = True
+@@ -279,8 +288,11 @@ class KeyboardEndEffectorTeleop(KeyboardTeleop):
+                 terminate_episode = True
+                 success = False
+ 
++        if terminate_episode or success:
++            self._latched_intervention = False
++
+         return {
+-            TeleopEvents.IS_INTERVENTION: is_intervention,
++            TeleopEvents.IS_INTERVENTION: self._latched_intervention,
+             TeleopEvents.TERMINATE_EPISODE: terminate_episode,
+             TeleopEvents.SUCCESS: success,
+             TeleopEvents.RERECORD_EPISODE: rerecord_episode,
 diff --git a/src/lerobot/utils/keyboard_input.py b/src/lerobot/utils/keyboard_input.py
 index b53ab8ffa..085cb0a2d 100644
 --- a/src/lerobot/utils/keyboard_input.py
@@ -915,550 +2323,75 @@ index b53ab8ffa..085cb0a2d 100644
 +        controls_help = "Right/Left/Esc, or n=next, r=re-record, q=quit"
 +    listener = create_key_listener(on_key, controls_help=controls_help)
      return listener, events
-diff --git a/tests/processor/test_robot_teleop_factory.py b/tests/processor/test_robot_teleop_factory.py
-new file mode 100644
-index 000000000..2fde491de
---- /dev/null
-+++ b/tests/processor/test_robot_teleop_factory.py
-@@ -0,0 +1,73 @@
-+# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
-+#
-+# Licensed under the Apache License, Version 2.0 (the "License");
-+# you may not use this file except in compliance with the License.
-+# You may obtain a copy of the License at
-+#
-+#     http://www.apache.org/licenses/LICENSE-2.0
-+#
-+# Unless required by applicable law or agreed to in writing, software
-+# distributed under the License is distributed on an "AS IS" BASIS,
-+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-+# See the License for the specific language governing permissions and
-+# limitations under the License.
-+
-+from unittest.mock import Mock
-+
-+import pytest
-+
-+from lerobot.processor import make_default_processors
-+from lerobot.robots import Robot
-+from lerobot.teleoperators import Teleoperator
+diff --git a/tests/policies/smolvla/test_modeling_smolvla.py b/tests/policies/smolvla/test_modeling_smolvla.py
+index 14ee2c7e8..970d880d4 100644
+--- a/tests/policies/smolvla/test_modeling_smolvla.py
++++ b/tests/policies/smolvla/test_modeling_smolvla.py
+@@ -18,8 +18,9 @@ from types import SimpleNamespace
+ 
+ import pytest
+ import torch
++from transformers.cache_utils import DynamicCache
+ 
+-from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
++from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy, VLAFlowMatching
+ 
+ 
+ @pytest.mark.parametrize("resize", [(4, 4), None])
+@@ -41,3 +42,51 @@ def test_prepare_images_normalizes_uint8_inputs_before_resizing(resize):
+     assert image_masks[0].tolist() == [True]
+     if resize is None:
+         torch.testing.assert_close(images[0], image.float() / 255.0 * 2.0 - 1.0)
 +
 +
-+def test_no_context_preserves_all_identity_pipelines():
-+    teleop_processor, robot_processor, observation_processor = make_default_processors()
-+    action = {"joint_1.pos": 0.25}
-+    observation = {"joint_1.pos": 0.2}
-+
-+    assert teleop_processor((action, observation)) == action
-+    assert robot_processor((action, observation)) == action
-+    assert observation_processor(observation) == observation
-+
-+
-+def test_robot_adapter_is_selected_for_device_pair():
-+    robot = Mock(spec=Robot)
-+    teleop = Mock(spec=Teleoperator)
-+    adapter = Mock(return_value={"joint_1.pos": 0.25})
-+    robot.make_teleop_action_processor.return_value = adapter
-+
-+    teleop_processor, robot_processor, observation_processor = make_default_processors(robot, teleop, 30)
-+
-+    robot.make_teleop_action_processor.assert_called_once_with(teleop, 30)
-+    assert teleop_processor is adapter
-+    action = teleop_processor(({"delta_z": 1.0}, {"joint_1.pos": 0.2}))
-+    assert robot_processor((action, {})) == {"joint_1.pos": 0.25}
-+    assert observation_processor({"joint_1.pos": 0.2}) == {"joint_1.pos": 0.2}
-+
-+
-+def test_robot_default_hook_retains_identity():
-+    robot = Mock(spec=Robot)
-+    teleop = Mock(spec=Teleoperator)
-+    robot.make_teleop_action_processor.side_effect = lambda device, fps: Robot.make_teleop_action_processor(
-+        robot, device, fps
++def test_denoise_step_preserves_cross_attn_kv_cache_across_steps():
++    """Regression test: cross-attention cache layers must not be cropped to 0 between denoising steps."""
++    batch_size, heads, prefix_len, suffix_len, head_dim = 1, 2, 5, 3, 4
++    past_key_values = DynamicCache()
++    past_key_values.update(
++        torch.randn(batch_size, heads, prefix_len, head_dim),
++        torch.randn(batch_size, heads, prefix_len, head_dim),
++        layer_idx=0,
++    )
++    past_key_values.update(
++        torch.randn(batch_size, heads, prefix_len, head_dim),
++        torch.randn(batch_size, heads, prefix_len, head_dim),
++        layer_idx=1,
 +    )
 +
-+    teleop_processor, _, _ = make_default_processors(robot, teleop, 30)
-+    action = {"joint_1.pos": 0.25}
-+    assert teleop_processor((action, {})) == action
-+
-+
-+@pytest.mark.parametrize("fps", [None, 0, -1, float("nan"), float("inf")])
-+def test_adapter_requires_valid_loop_rate_before_calling_robot(fps):
-+    robot = Mock(spec=Robot)
-+    with pytest.raises(ValueError, match="positive fps"):
-+        make_default_processors(robot, Mock(spec=Teleoperator), fps)
-+    robot.make_teleop_action_processor.assert_not_called()
-+
-+
-+def test_no_teleoperator_does_not_create_adapter():
-+    robot = Mock(spec=Robot)
-+    teleop_processor, _, _ = make_default_processors(robot=robot)
-+    robot.make_teleop_action_processor.assert_not_called()
-+    assert teleop_processor(({"joint_1.pos": 0.25}, {})) == {"joint_1.pos": 0.25}
-diff --git a/tests/scripts/test_teleoperate_cleanup.py b/tests/scripts/test_teleoperate_cleanup.py
-new file mode 100644
-index 000000000..9c51e7ba2
---- /dev/null
-+++ b/tests/scripts/test_teleoperate_cleanup.py
-@@ -0,0 +1,130 @@
-+# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
-+#
-+# Licensed under the Apache License, Version 2.0 (the "License");
-+# you may not use this file except in compliance with the License.
-+# You may obtain a copy of the License at
-+#
-+#     http://www.apache.org/licenses/LICENSE-2.0
-+#
-+# Unless required by applicable law or agreed to in writing, software
-+# distributed under the License is distributed on an "AS IS" BASIS,
-+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-+# See the License for the specific language governing permissions and
-+# limitations under the License.
-+
-+from unittest.mock import Mock
-+
-+import pytest
-+
-+from lerobot.scripts import lerobot_teleoperate as cli
-+from lerobot.utils.errors import DeviceNotConnectedError
-+from tests.mocks.mock_robot import MockRobotConfig
-+from tests.mocks.mock_teleop import MockTeleopConfig
-+
-+
-+class FakeDevice:
-+    def __init__(self):
-+        self.is_connected = False
-+        self.connect_called = False
-+        self.disconnect_called = False
-+        self.available = True
-+        self.connect_error = None
-+        self.disconnect_error = None
-+
-+    def connect(self):
-+        self.connect_called = True
-+        self.is_connected = self.available
-+        if self.connect_error is not None:
-+            raise self.connect_error
-+
-+    def disconnect(self):
-+        self.disconnect_called = True
-+        if not self.is_connected:
-+            raise DeviceNotConnectedError("Already disconnected")
-+        self.is_connected = False
-+        if self.disconnect_error is not None:
-+            raise self.disconnect_error
-+
-+    def make_teleop_action_processor(self, teleop, fps):
-+        return None
-+
-+    def prepare_teleoperation(self, **kwargs):
-+        pass
-+
-+
-+@pytest.fixture
-+def session(monkeypatch):
-+    teleop = FakeDevice()
-+    robot = FakeDevice()
-+    loop = Mock()
-+    monkeypatch.setattr(cli, "make_teleoperator_from_config", lambda _: teleop)
-+    monkeypatch.setattr(cli, "make_robot_from_config", lambda _: robot)
-+    monkeypatch.setattr(cli, "check_control_rate", lambda *args: None)
-+    monkeypatch.setattr(cli, "init_logging", lambda: None)
-+    monkeypatch.setattr(cli, "teleop_loop", loop)
-+    cfg = cli.TeleoperateConfig(robot=MockRobotConfig(), teleop=MockTeleopConfig())
-+    return cfg, teleop, robot, loop
-+
-+
-+def test_unavailable_keyboard_does_not_connect_robot(session):
-+    cfg, teleop, robot, loop = session
-+    # KeyboardTeleop.connect() returns with no live listener when X11 is unavailable.
-+    teleop.available = False
-+    with pytest.raises(ConnectionError, match="Teleoperator did not connect"):
-+        cli.teleoperate(cfg)
-+    assert not robot.connect_called
-+    assert not teleop.disconnect_called
-+    loop.assert_not_called()
-+
-+
-+def test_escape_disconnected_keyboard_still_disconnects_robot(session):
-+    cfg, teleop, robot, loop = session
-+
-+    def escape_during_loop(**kwargs):
-+        teleop.is_connected = False
-+        raise DeviceNotConnectedError("Keyboard disconnected after Esc")
-+
-+    loop.side_effect = escape_during_loop
-+    with pytest.raises(DeviceNotConnectedError, match="after Esc"):
-+        cli.teleoperate(cfg)
-+    assert not teleop.disconnect_called
-+    assert robot.disconnect_called
-+
-+
-+@pytest.mark.parametrize("device_name", ["teleop", "robot"])
-+def test_connection_failure_cleans_up_devices_that_connected(session, device_name):
-+    cfg, teleop, robot, loop = session
-+    device = teleop if device_name == "teleop" else robot
-+    device.connect_error = RuntimeError(f"{device_name} setup failed after opening")
-+    with pytest.raises(RuntimeError, match="setup failed"):
-+        cli.teleoperate(cfg)
-+    assert teleop.disconnect_called
-+    assert robot.disconnect_called == (device_name == "robot")
-+    loop.assert_not_called()
-+
-+
-+def test_teleop_disconnect_failure_still_disconnects_robot(session):
-+    cfg, teleop, robot, _ = session
-+    teleop.disconnect_error = RuntimeError("teleop cleanup failed")
-+    with pytest.raises(RuntimeError, match="teleop cleanup failed"):
-+        cli.teleoperate(cfg)
-+    assert robot.disconnect_called
-+
-+
-+def test_visualization_cleanup_failure_occurs_after_device_cleanup(session, monkeypatch):
-+    cfg, teleop, robot, _ = session
-+    cfg.display_data = True
-+    monkeypatch.setattr(cli, "init_visualization", Mock())
-+    monkeypatch.setattr(cli, "shutdown_visualization", Mock(side_effect=RuntimeError("viz cleanup failed")))
-+    with pytest.raises(RuntimeError, match="viz cleanup failed"):
-+        cli.teleoperate(cfg)
-+    assert teleop.disconnect_called
-+    assert robot.disconnect_called
-+
-+
-+def test_keyboard_interrupt_disconnects_both_devices(session):
-+    cfg, teleop, robot, loop = session
-+    loop.side_effect = KeyboardInterrupt
-+    cli.teleoperate(cfg)
-+    assert teleop.disconnect_called
-+    assert robot.disconnect_called
-diff --git a/tests/scripts/test_teleoperation_preparation.py b/tests/scripts/test_teleoperation_preparation.py
-new file mode 100644
-index 000000000..879eef281
---- /dev/null
-+++ b/tests/scripts/test_teleoperation_preparation.py
-@@ -0,0 +1,176 @@
-+# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
-+#
-+# Licensed under the Apache License, Version 2.0 (the "License");
-+# you may not use this file except in compliance with the License.
-+# You may obtain a copy of the License at
-+#
-+#     http://www.apache.org/licenses/LICENSE-2.0
-+#
-+# Unless required by applicable law or agreed to in writing, software
-+# distributed under the License is distributed on an "AS IS" BASIS,
-+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-+# See the License for the specific language governing permissions and
-+# limitations under the License.
-+
-+from contextlib import nullcontext
-+from types import SimpleNamespace
-+from unittest.mock import Mock
-+
-+import pytest
-+
-+pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
-+pytest.importorskip("deepdiff", reason="deepdiff is required (install lerobot[hardware])")
-+
-+from lerobot.configs.dataset import DatasetRecordConfig
-+from lerobot.processor import make_default_processors
-+from lerobot.scripts import lerobot_record, lerobot_teleoperate
-+from tests.mocks.mock_robot import MockRobot, MockRobotConfig
-+from tests.mocks.mock_teleop import MockTeleop, MockTeleopConfig
-+
-+pytestmark = [pytest.mark.dataset, pytest.mark.hardware]
-+
-+
-+@pytest.fixture(params=["teleoperate", "record"])
-+def session(request, monkeypatch, tmp_path):
-+    mode = request.param
-+    cli = lerobot_teleoperate if mode == "teleoperate" else lerobot_record
-+    robot_cfg = MockRobotConfig()
-+    teleop_cfg = MockTeleopConfig()
-+    robot = MockRobot(robot_cfg)
-+    teleop = MockTeleop(teleop_cfg)
-+    events = []
-+    processors = make_default_processors()
-+
-+    def prepare(**kwargs):
-+        assert robot.is_connected and teleop.is_connected
-+        assert kwargs == {
-+            "teleop": teleop,
-+            "teleop_action_processor": processors[0],
-+            "robot_action_processor": processors[1],
-+            "fps": 30,
-+        }
-+        events.append("prepare")
-+
-+    robot.prepare_teleoperation = Mock(side_effect=prepare)
-+    monkeypatch.setattr(cli, "make_robot_from_config", lambda _: robot)
-+    monkeypatch.setattr(cli, "make_teleoperator_from_config", lambda _: teleop)
-+    monkeypatch.setattr(cli, "make_default_processors", lambda **kwargs: processors)
-+    monkeypatch.setattr(cli, "init_logging", lambda: None)
-+    loop = Mock(side_effect=lambda **kwargs: events.append("loop"))
-+    dataset = None
-+    listener = None
-+    if mode == "teleoperate":
-+        cfg = cli.TeleoperateConfig(robot=robot_cfg, teleop=teleop_cfg, fps=30)
-+        monkeypatch.setattr(cli, "teleop_loop", loop)
-+
-+        def run():
-+            return cli.teleoperate(cfg)
-+
-+    else:
-+        cfg = cli.RecordConfig(
-+            robot=robot_cfg,
-+            teleop=teleop_cfg,
-+            dataset=DatasetRecordConfig(
-+                repo_id="test/startup",
-+                single_task="test",
-+                root=tmp_path / "dataset",
-+                num_episodes=2,
-+                reset_time_s=0,
-+                push_to_hub=False,
-+            ),
-+            play_sounds=False,
++    def fake_vlm_forward(attention_mask, position_ids, past_key_values, inputs_embeds, use_cache):
++        # Layer 0 (self-attention) appends suffix K/V; layer 1 (cross-attention) only reads prefix K/V.
++        assert past_key_values.layers[1].get_seq_length() == prefix_len
++        past_key_values.update(
++            torch.randn(batch_size, heads, suffix_len, head_dim),
++            torch.randn(batch_size, heads, suffix_len, head_dim),
++            layer_idx=0,
 +        )
-+        dataset = Mock(num_episodes=0)
++        return [None, torch.zeros(batch_size, suffix_len, 8)], past_key_values
 +
-+        def save_episode():
-+            dataset.num_episodes += 1
-+            events.append("save")
-+
-+        dataset.save_episode.side_effect = save_episode
-+        listener = Mock()
-+        recording_events = {"stop_recording": False, "rerecord_episode": False, "exit_early": False}
-+        monkeypatch.setattr(cli.LeRobotDataset, "create", lambda *args, **kwargs: dataset)
-+        monkeypatch.setattr(cli, "VideoEncodingManager", lambda _: nullcontext())
-+        monkeypatch.setattr(cli, "init_keyboard_listener", lambda: (listener, recording_events))
-+        monkeypatch.setattr(cli, "log_say", lambda *args, **kwargs: None)
-+        monkeypatch.setattr(cli, "start_episode", lambda _: events.append("episode"))
-+        monkeypatch.setattr(cli, "record_loop", loop)
-+
-+        def run():
-+            return cli.record(cfg)
-+
-+    return SimpleNamespace(
-+        mode=mode,
-+        cli=cli,
-+        robot=robot,
-+        teleop=teleop,
-+        events=events,
-+        loop=loop,
-+        dataset=dataset,
-+        listener=listener,
-+        run=run,
++    model = SimpleNamespace(
++        config=SimpleNamespace(chunk_size=suffix_len, use_cache=True),
++        embed_suffix=lambda x_t, timestep: (
++            torch.zeros(batch_size, suffix_len, 8),
++            torch.ones(batch_size, suffix_len, dtype=torch.bool),
++            torch.ones(batch_size, suffix_len, dtype=torch.bool),
++        ),
++        vlm_with_expert=SimpleNamespace(forward=fake_vlm_forward),
++        action_out_proj=lambda x: x,
 +    )
 +
++    prefix_pad_masks = torch.ones(batch_size, prefix_len, dtype=torch.bool)
++    x_t = torch.zeros(batch_size, suffix_len, 8)
++    timestep = torch.tensor([1.0])
 +
-+def test_preparation_runs_once_after_connection_before_any_episode_or_loop(session):
-+    session.run()
-+    session.robot.prepare_teleoperation.assert_called_once()
-+    assert session.events[0] == "prepare"
-+    if session.mode == "record":
-+        assert session.events == ["prepare", "episode", "loop", "loop", "save", "episode", "loop", "save"]
-+        session.dataset.save_episode.assert_called_with()
-+        assert session.dataset.num_episodes == 2
-+        session.listener.stop.assert_called_once()
-+    else:
-+        assert session.events == ["prepare", "loop"]
-+    assert not session.robot.is_connected
-+    assert not session.teleop.is_connected
++    # Run two consecutive denoising steps; previously step 1 cropped layer 1 to 0, failing step 2.
++    VLAFlowMatching.denoise_step(model, prefix_pad_masks, past_key_values, x_t, timestep)
++    VLAFlowMatching.denoise_step(model, prefix_pad_masks, past_key_values, x_t, timestep)
 +
-+
-+@pytest.mark.parametrize("error", [RuntimeError("startup failed"), KeyboardInterrupt()])
-+def test_preparation_failure_does_not_start_loop_and_disconnects_both_devices(session, error):
-+    session.robot.prepare_teleoperation.side_effect = error
-+    if session.mode == "teleoperate" and isinstance(error, KeyboardInterrupt):
-+        session.run()
-+    else:
-+        with pytest.raises(type(error)):
-+            session.run()
-+    session.loop.assert_not_called()
-+    assert not session.robot.is_connected
-+    assert not session.teleop.is_connected
-+    if session.dataset is not None:
-+        session.dataset.save_episode.assert_not_called()
-+        session.dataset.finalize.assert_called_once()
-+
-+
-+@pytest.mark.parametrize("session", ["record"], indirect=True)
-+@pytest.mark.parametrize("cleanup_step", ["finalize", "summary", "log_say"])
-+def test_record_cleanup_failure_after_preparation_failure_still_disconnects(
-+    session, monkeypatch, cleanup_step
-+):
-+    session.robot.prepare_teleoperation.side_effect = RuntimeError("startup failed")
-+    failure = Mock(side_effect=RuntimeError("cleanup failed"))
-+    if cleanup_step == "finalize":
-+        session.dataset.finalize = failure
-+    elif cleanup_step == "summary":
-+        monkeypatch.setattr(session.cli.CycleTimer, "log_run_summary", failure)
-+    else:
-+        monkeypatch.setattr(session.cli, "log_say", failure)
-+    with pytest.raises(RuntimeError, match="cleanup failed"):
-+        session.run()
-+    session.loop.assert_not_called()
-+    assert not session.robot.is_connected
-+    assert not session.teleop.is_connected
-+
-+
-+def test_default_preparation_does_not_read_or_send_commands():
-+    robot = MockRobot(MockRobotConfig())
-+    teleop = MockTeleop(MockTeleopConfig())
-+    robot.get_observation = Mock(side_effect=AssertionError("Unexpected observation"))
-+    robot.send_action = Mock(side_effect=AssertionError("Unexpected motion"))
-+    teleop.get_action = Mock(side_effect=AssertionError("Unexpected teleop action"))
-+    teleop_processor, robot_processor, _ = make_default_processors()
-+    robot.prepare_teleoperation(teleop, teleop_processor, robot_processor, 30)
-+    robot.get_observation.assert_not_called()
-+    robot.send_action.assert_not_called()
-+    teleop.get_action.assert_not_called()
-diff --git a/tests/teleoperators/test_keyboard_end_effector.py b/tests/teleoperators/test_keyboard_end_effector.py
-new file mode 100644
-index 000000000..4b764ac9a
---- /dev/null
-+++ b/tests/teleoperators/test_keyboard_end_effector.py
-@@ -0,0 +1,139 @@
-+# Copyright 2026 The HuggingFace Inc. team. All rights reserved.
-+#
-+# Licensed under the Apache License, Version 2.0 (the "License");
-+# you may not use this file except in compliance with the License.
-+# You may obtain a copy of the License at
-+#
-+#     http://www.apache.org/licenses/LICENSE-2.0
-+#
-+# Unless required by applicable law or agreed to in writing, software
-+# distributed under the License is distributed on an "AS IS" BASIS,
-+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-+# See the License for the specific language governing permissions and
-+# limitations under the License.
-+
-+"""Official keyboard EE key-state regressions, without a desktop or pynput backend."""
-+
-+from enum import Enum, auto
-+from pathlib import Path
-+from types import SimpleNamespace
-+
-+import pytest
-+
-+from lerobot.teleoperators.keyboard import teleop_keyboard
-+from lerobot.teleoperators.keyboard.configuration_keyboard import KeyboardEndEffectorTeleopConfig
-+from lerobot.teleoperators.keyboard.teleop_keyboard import KeyboardEndEffectorTeleop
-+
-+
-+class Key(Enum):
-+    up = auto()
-+    down = auto()
-+    left = auto()
-+    right = auto()
-+    shift = auto()
-+    shift_r = auto()
-+    ctrl_l = auto()
-+    ctrl_r = auto()
-+    esc = auto()
-+
-+
-+class Listener:
-+    def __init__(self) -> None:
-+        self.running = True
-+
-+    def is_alive(self) -> bool:
-+        return self.running
-+
-+    def stop(self) -> None:
-+        self.running = False
-+
-+
-+@pytest.fixture
-+def teleop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> KeyboardEndEffectorTeleop:
-+    monkeypatch.setattr(teleop_keyboard, "require_package", lambda *args, **kwargs: None)
-+    monkeypatch.setattr(teleop_keyboard, "keyboard", SimpleNamespace(Key=Key, Listener=Listener))
-+    monkeypatch.setattr(teleop_keyboard, "PYNPUT_AVAILABLE", True)
-+    device = KeyboardEndEffectorTeleop(KeyboardEndEffectorTeleopConfig(calibration_dir=tmp_path))
-+    device.listener = Listener()
-+    return device
-+
-+
-+@pytest.mark.parametrize(
-+    ("key", "axis", "value"),
-+    [
-+        (Key.left, "delta_x", 1.0),
-+        (Key.right, "delta_x", -1.0),
-+        (Key.up, "delta_y", -1.0),
-+        (Key.down, "delta_y", 1.0),
-+        (Key.shift, "delta_z", -1.0),
-+        (Key.shift_r, "delta_z", 1.0),
-+    ],
-+)
-+def test_direction_press_release(
-+    teleop: KeyboardEndEffectorTeleop, key: Key, axis: str, value: float
-+) -> None:
-+    neutral = {"delta_x": 0.0, "delta_y": 0.0, "delta_z": 0.0, "gripper": 1.0}
-+    assert teleop.get_action() == neutral
-+    teleop._on_press(key)
-+    assert teleop.get_action() == {**neutral, axis: value}
-+    assert teleop.get_action() == {**neutral, axis: value}
-+    teleop._on_release(key)
-+    assert teleop.get_action() == neutral
-+
-+
-+@pytest.mark.parametrize(
-+    ("positive", "negative", "axis"),
-+    [(Key.left, Key.right, "delta_x"), (Key.down, Key.up, "delta_y"), (Key.shift_r, Key.shift, "delta_z")],
-+)
-+@pytest.mark.parametrize("positive_first", [False, True])
-+def test_opposite_keys_cancel_and_releasing_one_keeps_the_other(
-+    teleop: KeyboardEndEffectorTeleop, positive: Key, negative: Key, axis: str, positive_first: bool
-+) -> None:
-+    first, second = (positive, negative) if positive_first else (negative, positive)
-+    teleop._on_press(first)
-+    teleop._on_press(second)
-+    assert teleop.get_action()[axis] == 0.0
-+    teleop._on_release(second)
-+    assert teleop.get_action()[axis] == (1.0 if positive_first else -1.0)
-+    teleop._on_release(first)
-+    assert teleop.get_action()[axis] == 0.0
-+    # Re-pressing the earlier key must work even though the later key retains False.
-+    teleop._on_press(first)
-+    assert teleop.get_action()[axis] == (1.0 if positive_first else -1.0)
-+
-+
-+@pytest.mark.parametrize(("key", "expected"), [(Key.ctrl_l, 0.0), (Key.ctrl_r, 2.0)])
-+def test_gripper_release_returns_neutral(
-+    teleop: KeyboardEndEffectorTeleop, key: Key, expected: float
-+) -> None:
-+    teleop._on_press(key)
-+    assert teleop.get_action()["gripper"] == expected
-+    teleop._on_release(key)
-+    assert teleop.get_action()["gripper"] == 1.0
-+    teleop._on_press(key)
-+    assert teleop.get_action()["gripper"] == expected
-+
-+
-+@pytest.mark.parametrize("left_first", [False, True])
-+def test_opposite_gripper_keys_cancel(teleop: KeyboardEndEffectorTeleop, left_first: bool) -> None:
-+    first, second = (Key.ctrl_l, Key.ctrl_r) if left_first else (Key.ctrl_r, Key.ctrl_l)
-+    teleop._on_press(first)
-+    teleop._on_press(second)
-+    assert teleop.get_action()["gripper"] == 1.0
-+    teleop._on_release(second)
-+    assert teleop.get_action()["gripper"] == (0.0 if left_first else 2.0)
-+
-+
-+def test_disabled_gripper_omits_action_and_preserves_misc_keys(teleop: KeyboardEndEffectorTeleop) -> None:
-+    teleop.config.use_gripper = False
-+    teleop._on_press(Key.ctrl_l)
-+    teleop._on_press(Key.up)
-+    teleop._on_press(SimpleNamespace(char="s"))
-+    assert teleop.get_action() == {"delta_x": 0.0, "delta_y": -1.0, "delta_z": 0.0}
-+    assert teleop.misc_keys_queue.get_nowait() == "s"
-+    assert teleop.misc_keys_queue.empty()
-+    teleop.get_action()
-+    assert teleop.misc_keys_queue.get_nowait() == "s"
-+    teleop._on_release(SimpleNamespace(char="s"))
-+    teleop.get_action()
-+    assert teleop.misc_keys_queue.empty()
++    assert past_key_values.layers[0].get_seq_length() == prefix_len
++    assert past_key_values.layers[1].get_seq_length() == prefix_len
 diff --git a/tests/test_rollout.py b/tests/test_rollout.py
-index 09b042e39..053596582 100644
+index 09b042e39..90e968421 100644
 --- a/tests/test_rollout.py
 +++ b/tests/test_rollout.py
 @@ -934,12 +934,47 @@ def test_dagger_events_reset():
@@ -1731,6 +2664,49 @@ index 09b042e39..053596582 100644
  # ---------------------------------------------------------------------------
  # Cadence summaries through the real strategy loops
  # ---------------------------------------------------------------------------
+@@ -1824,3 +2074,42 @@ def test_sync_latency_excludes_precomputed_actions(monkeypatch, clock):
+     policy.count_queued_actions.return_value = 3
+     engine.get_action({})
+     assert engine.latency.recent(clock.now) == pytest.approx([0.02])
++
++
++def test_continuous_tab_then_left_commits_autonomous_and_correction_frames():
++    from lerobot.rollout import DAggerStrategyConfig
++    from lerobot.rollout.strategies import DAggerStrategy
++    from lerobot.utils.action_interpolator import ActionInterpolator
++
++    strategy = DAggerStrategy(DAggerStrategyConfig(record_autonomous=True, smooth_handover=False))
++    events = strategy._events
++
++    def on_tick(n):
++        if n == 2:
++            events.request_transition("pause_resume")
++        elif n == 3:
++            events.request_transition("correction")
++        elif n == 5:
++            events.request_transition("correction")
++            events.request_discard()  # Both key presses arrive before the next control tick.
++
++    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=8, on_tick=on_tick)
++    ctx.hardware.teleop.get_action.return_value = {"m.pos": 42.0}
++    strategy._engine = ctx.policy.inference
++    strategy._interpolator = ActionInterpolator(multiplier=1)
++    strategy._episode_duration_s = 1e9
++    pending = []
++    saved = []
++    dataset.add_frame.side_effect = lambda frame: pending.append(frame["intervention"].item())
++    dataset.has_pending_frames.side_effect = lambda: bool(pending)
++
++    def save():
++        if pending:
++            saved.append(pending.copy())
++            pending.clear()
++
++    dataset.save_episode.side_effect = save
++    dataset.clear_episode_buffer.side_effect = pending.clear
++    strategy._run_continuous(ctx)
++    assert saved == [[False, False, True, True]]
++    dataset.clear_episode_buffer.assert_called_once_with()
 diff --git a/tests/utils/test_keyboard_input.py b/tests/utils/test_keyboard_input.py
 index 2f0dee889..07c007faa 100644
 --- a/tests/utils/test_keyboard_input.py
