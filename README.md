@@ -1,6 +1,31 @@
 # VLA · Franka Research 3 实验仓库
 
-单臂 **Franka Research 3 (FR3)**、Franka Hand、双 RealSense D435i 和可选 U-Arm 的 LeRobot 工程。这里包含硬件插件、遥操录制、MuJoCo 工作台、标定、训练和 rollout 脚本。下方汇总了实机测评结果和常用命令。安装、部署细节见 [操作手册](docs/RUNBOOK.md)，过程记录见 [实验日志](EXPERIMENT_LOG.md)。
+单臂 **Franka Research 3 (FR3)**、Franka Hand、双 RealSense D435i 和可选 U-Arm 的 LeRobot 工程。这里包含硬件插件、遥操录制、MuJoCo 工作台、标定、训练和 rollout 脚本。下方汇总了项目进展时间线、实机测评结果和常用命令。安装、部署细节见 [操作手册](docs/RUNBOOK.md)，过程记录见 [实验日志](EXPERIMENT_LOG.md)。
+
+## Development Timeline｜10-Day Progress
+
+从零搭建 Franka FR3 真机学习平台，在10个实验日内完成硬件适配、示教采集、多模型微调、真机评测及强化学习后训练流程验证。
+
+| 时间 | 主要进展 |
+|---|---|
+| Day 1 | 完成 FR3 控制器升级、实时控制环境配置及 Franka / U-Arm 的 LeRobot 硬件插件开发 |
+| Day 2 | 测试antigravity robotics插件，改了下手眼标定方案、首批示教数据采集与 ACT 训练，分析腕部相机视角问题 |
+| Day 3 | 定位并修复夹爪控制异常，实现定点抓取 85% 成功率，开展位置泛化实验 |
+| Day 4 | 分析不同数据规模下 ACT 的失败模式，打通 DAgger 人工干预数据采集流程 |
+| Day 5 | 优化腕部相机安装方案，重新采集150条示教轨迹，构建模型对比实验矩阵 |
+| Day 6 | 完成多组真机评测，开展 DAgger 策略优化及机械臂参数调试 |
+| Day 7 | 完成 π0、π0.5 微调与评测及ACT多轮 DAgger 迭代，ACT 最佳成功率由24%提升至86% |
+| Day 8 | 开展 π0.5 小样本微调实验，25条示教达到74%成功率，探索 HIL-SERL 在线强化学习 |
+| Day 9 | 完成五物体抓取对比实验，其中π0.5达到39/39成功率，构建叠杯任务数据集 |
+| Day 10 | 基于 RLinf 跑通 RECAP 后训练流程，叠杯任务首轮优化后成功率由30%提升至52.6%，测试 HIL-SERL，失败  |
+
+详细实验过程、失败案例及分析见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。
+
+### 待做
+
+- **插拔任务**：精密插拔测试（圆柱体插拔，间隙 `3mm / 2mm / 1mm`）
+- **HIL-SERL**：想办法解决真机在线强化学习碰到的问题
+- **叠杯子任务 RECAP 后续迭代**：继续采集与多轮 RECAP 迭代，对比纯数据量提升与RECAP效果
 
 ## 真机Rollout 测评
 
