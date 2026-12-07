@@ -2,9 +2,7 @@
 
 单臂 **Franka Research 3 (FR3)**、Franka Hand、双 RealSense D435i 和可选 U-Arm 的 LeRobot 工程。这里包含硬件插件、遥操录制、MuJoCo 工作台、标定、训练和 rollout 脚本。下方汇总了项目进展时间线、实机测评结果和常用命令。安装、部署细节见 [操作手册](docs/RUNBOOK.md)，过程记录见 [实验日志](EXPERIMENT_LOG.md)。
 
-## Development Timeline｜10-Day Progress
-
-从零搭建 Franka FR3 真机学习平台，在10个实验日内完成硬件适配、示教采集、多模型微调、真机评测及强化学习后训练流程验证。
+## Development Timeline
 
 | 时间 | 主要进展 |
 |---|---|
@@ -18,8 +16,13 @@
 | Day 8 | 开展 π0.5 小样本微调实验，25条示教达到74%成功率，探索 HIL-SERL 在线强化学习 |
 | Day 9 | 完成五物体抓取对比实验，其中π0.5达到39/39成功率，构建叠杯任务数据集 |
 | Day 10 | 基于 RLinf 跑通 RECAP 后训练流程，叠杯任务首轮优化后成功率由30%提升至52.6%，测试 HIL-SERL，失败  |
-
+| Day 11 | 采集插拔任务数据集，微调pi0.5，效果不好；叠纸杯任务第二轮人工干预rollout采集
 详细实验过程、失败案例及分析见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。
+### 已完成
+
+- 真机部署pipeline打通
+- 单物体与多物体抓取任务实现
+- 叠杯子任务测试RECAP算法
 
 ### 待做
 
@@ -291,6 +294,50 @@ lerobot-rollout \
   --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pi05_three_cups_stack_recapr1 \
   --dataset.push_to_hub=false \
   --dataset.streaming_encoding=true \
+  --dataset.rgb_encoder.vcodec=h264
+```
+
+> 若服务端加载 RECAP CFG 模型并启用正优势条件分支，将 `--task` 改为 `--task='"Stack three cups and put them in the box\nAdvantage: positive"'`（外层单引号保留双引号供 `draccus` 的 YAML 解析器转义 `\n`，最终传入模型的文本不含双引号）。
+
+#### π0.5 RECAP 本地 DAgger 采集（U-Arm 人工干预）
+
+保持远程推理服务与 `7447` SSH 隧道运行，先对齐 U-Arm（期间保持 U-Arm 静止）再启动全轨迹 DAgger 录制（`Space` 暂停、`Tab` 接管/放手打 `intervention` 标签、`Enter` 保存整条回合回初始位、`←` 丢弃回初始位、`→` 恢复自主）：
+
+```bash
+conda activate lerobot
+lerobot-uarm-init --config_path=configs/teleop/franka_real.json && \
+lerobot-rollout \
+  --strategy.type=dagger \
+  --strategy.record_autonomous=true \
+  --inference.type=remote \
+  --inference.endpoint=tcp/127.0.0.1:7447 \
+  --inference.deployment=fr3_pi05 \
+  --inference.mode=rtc_guided \
+  --inference.semantics=fr3-rad-gripper-meters-v1 \
+  --inference.refill_seconds=0.9 \
+  --inference.action_starvation_grace_s=3.0 \
+  --inference.max_observation_age_s=12.0 \
+  --inference.action_timeout_s=10.0 \
+  --inference.encoding=jpeg \
+  --robot.type=franka \
+  --robot.control_mode=realtime \
+  --robot.connection_timeout=15.0 \
+  --teleop.type=uarm \
+  --teleop.id=uarm_fr3_reference_2026_11_27_01 \
+  --teleop.port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 \
+  --teleop.calibration_dir=lerobot_teleoperator_uarm/calibration/franka_reference_2026-11-27_01 \
+  --teleop.joint_signs='[1,1,1,-1,1,1,1]' \
+  --teleop.joint_offsets='[-0.027048571035265923,-1.2089327573776245,-0.008645793423056602,
+-2.87705659866333,-0.06144280359148979,2.4985125064849854,0.8869326710700989]' \
+  --teleop.gripper_servo_id=7 \
+  --teleop.gripper_closed_raw=954 \
+  --teleop.gripper_open_raw=1354 \
+  --teleop.gripper_output_open=0.08 \
+  --teleop.gripper_mode=threshold \
+  --task='"Stack three cups and put them in the box\nAdvantage: positive"' \
+  --dataset.repo_id=local/pi05_three_cups_stack_recap_r1_dagger_pos \
+  --dataset.root=/media/young/D4782ECD782EAE642/rollout_dataset/pi05_three_cups_stack_recap_r1_dagger_02 \
+  --dataset.push_to_hub=false \
   --dataset.rgb_encoder.vcodec=h264
 ```
 

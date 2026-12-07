@@ -93,8 +93,8 @@
   },
   "dataset": {
     "repo_id": "local/franka_pick_place",
-    "root": "/home/young/VLA/dataset/franka/pick_place/hile_serl_demo15",
-    "single_task": "Stack three cups and put them in the box",
+    "root": "/home/young/VLA/dataset/franka/pick_place/peg-in-hole",
+    "single_task": "put the peg into another hole",
     "fps": 30,
     "episode_time_s": 60,
     "reset_time_s": 60,

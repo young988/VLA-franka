@@ -479,6 +479,11 @@ lerobot-rollout \
   --dataset.rgb_encoder.vcodec=h264
 ```
 
+> 若服务端加载 RECAP CFG 模型并启用正优势条件分支，`--task` 需使用 YAML 双引号格式（避免真实换行被 `draccus` 的 `yaml.load` 误判为映射语法，最终传入模型的字符串不含双引号）：
+> ```bash
+> --task='"Stack three cups and put them in the box\nAdvantage: positive"'
+> ```
+
 需要纠正时按 `Space` 暂停策略，再按 `Tab` 开始人工接管；再次按 `Tab` 结束接管并保存。按 `←` 丢弃上次保存后新增的帧并返回初始位置；按 `→` 恢复自主运行。
 
 结束录制后，使用 `scripts/prepare_recap.py` 划分任务回合并清洗接管边界静止帧：

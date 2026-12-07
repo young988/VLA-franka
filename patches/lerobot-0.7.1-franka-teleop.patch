@@ -1559,7 +1559,7 @@ index c7b467f61..b0f9ebe09 100644
              logger.warning("Could not return to initial position: %s", e)
              return False
 diff --git a/src/lerobot/rollout/strategies/dagger.py b/src/lerobot/rollout/strategies/dagger.py
-index 59016ddd8..829efa4a4 100644
+index 59016ddd8..8a2bab49f 100644
 --- a/src/lerobot/rollout/strategies/dagger.py
 +++ b/src/lerobot/rollout/strategies/dagger.py
 @@ -19,11 +19,12 @@ imitation learning.  Alternates between autonomous policy execution and
@@ -1602,7 +1602,7 @@ index 59016ddd8..829efa4a4 100644
                  self._pending_transition = event
  
      def consume_transition(self) -> tuple[DAggerPhase, DAggerPhase] | None:
-@@ -159,12 +162,42 @@ class DAggerEvents:
+@@ -159,12 +162,51 @@ class DAggerEvents:
              self._phase = new_phase
              return old_phase, new_phase
  
@@ -1635,6 +1635,15 @@ index 59016ddd8..829efa4a4 100644
 +                self._pending_transition = None
 +            return old_phase
 +
++    def force_pause(self) -> DAggerPhase:
++        """Transition any active phase to ``PAUSED`` and clear pending transitions."""
++        with self._lock:
++            old_phase = self._phase
++            if old_phase != DAggerPhase.PAUSED:
++                self._phase = DAggerPhase.PAUSED
++            self._pending_transition = None
++            return old_phase
++
      def permits_autonomous_motion(self) -> bool:
          """Do not resume a recording pause over a queued operator transition."""
          with self._lock:
@@ -1645,7 +1654,7 @@ index 59016ddd8..829efa4a4 100644
                  and not self.stop_recording.is_set()
              )
  
-@@ -173,6 +206,7 @@ class DAggerEvents:
+@@ -173,6 +215,7 @@ class DAggerEvents:
          with self._lock:
              self._phase = DAggerPhase.AUTONOMOUS
              self._pending_transition = None
@@ -1653,7 +1662,7 @@ index 59016ddd8..829efa4a4 100644
          self.upload_requested.clear()
  
  
-@@ -182,7 +216,7 @@ class DAggerEvents:
+@@ -182,7 +225,7 @@ class DAggerEvents:
  
  
  def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
@@ -1662,7 +1671,7 @@ index 59016ddd8..829efa4a4 100644
  
      Backend selection (pynput on X11 / trusted-macOS / Windows, a terminal reader on
      Wayland / headless TTY) is delegated to :func:`create_key_listener`. Returns the
-@@ -193,6 +227,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -193,6 +236,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
          cfg.pause_resume: "pause_resume",
          cfg.correction: "correction",
      }
@@ -1671,7 +1680,7 @@ index 59016ddd8..829efa4a4 100644
  
      def dispatch(name: str) -> None:
          """Apply a resolved key name to the DAgger events."""
-@@ -202,6 +238,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -202,6 +247,8 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
              return
          if name in key_to_event:
              events.request_transition(key_to_event[name])
@@ -1680,7 +1689,7 @@ index 59016ddd8..829efa4a4 100644
          if name == cfg.upload:
              events.upload_requested.set()
  
-@@ -209,13 +247,13 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
+@@ -209,13 +256,13 @@ def _init_dagger_keyboard(events: DAggerEvents, cfg: DAggerKeyboardConfig):
          dispatch,
          controls_help=(
              f"pause_resume='{cfg.pause_resume}', correction='{cfg.correction}', "
@@ -1696,7 +1705,7 @@ index 59016ddd8..829efa4a4 100644
  
      Returns the pedal listener thread (or ``None`` if evdev is unavailable).
      """
-@@ -223,10 +261,14 @@ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread |
+@@ -223,10 +270,14 @@ def _init_dagger_pedal(events: DAggerEvents, cfg: DAggerPedalConfig) -> Thread |
          cfg.pause_resume: "pause_resume",
          cfg.correction: "correction",
      }
@@ -1711,7 +1720,7 @@ index 59016ddd8..829efa4a4 100644
          if code == cfg.upload:
              events.upload_requested.set()
  
-@@ -265,10 +307,46 @@ class DAggerStrategy(RolloutStrategy):
+@@ -265,10 +316,46 @@ class DAggerStrategy(RolloutStrategy):
          self._pending_push: Future[None] | None = None
          self._needs_push = Event()
          self._episode_lock = Lock()
@@ -1758,7 +1767,7 @@ index 59016ddd8..829efa4a4 100644
          dataset_cfg = self._require_dataset_cfg(ctx.runtime.cfg)
          if self.config.num_episodes is None:
              self.config.num_episodes = dataset_cfg.num_episodes
-@@ -343,6 +421,61 @@ class DAggerStrategy(RolloutStrategy):
+@@ -343,6 +430,150 @@ class DAggerStrategy(RolloutStrategy):
          )
          logger.info("DAgger strategy teardown complete")
  
@@ -1781,7 +1790,7 @@ index 59016ddd8..829efa4a4 100644
 +        position, and leaves the loop in ``PAUSED`` for environment reset until
 +        the operator presses ``resume`` (default: Right arrow).
 +        """
-+        old_phase = self._events.consume_discard(save_completed_correction=continuous)
++        old_phase = self._events.consume_discard(save_completed_correction=False)
 +        if old_phase is None:
 +            return False, last_action
 +
@@ -1817,10 +1826,99 @@ index 59016ddd8..829efa4a4 100644
 +        timer.restart()
 +        return True, last_action
 +
++    def _save_continuous_episode(
++        self,
++        ctx: RolloutContext,
++        dataset,
++        events: DAggerEvents,
++        cfg,
++        timer: CycleTimer,
++        elapsed: float,
++        episodes_since_push: int,
++    ) -> int:
++        """Save the current continuous episode buffer and schedule background push if due."""
++        with (
++            self._pause_for_recording(ctx, resume_allowed=events.permits_autonomous_motion),
++            self._episode_lock,
++        ):
++            dataset.save_episode()
++        episodes_since_push += 1
++        self._needs_push.set()
++        logger.info(
++            "Episode saved (total: %d, elapsed: %.1fs)",
++            dataset.num_episodes,
++            elapsed,
++        )
++        log_say(f"Episode {dataset.num_episodes} saved", cfg.play_sounds)
++        # ``save_episode`` blocks inside the timed loop body: report
++        # the episode, then drop the partial group and the gap it
++        # opened, which are finalisation rather than cadence.
++        timer.log_episode_summary(f"episode {dataset.num_episodes}")
++        timer.restart()
++
++        if episodes_since_push >= self.config.upload_every_n_episodes:
++            self._background_push(dataset, cfg)
++            episodes_since_push = 0
++        return episodes_since_push
++
++    def _handle_finish_episode(
++        self,
++        ctx: RolloutContext,
++        dataset,
++        engine: InferenceEngine,
++        interpolator: ActionInterpolator,
++        teleop: Teleoperator,
++        last_action: RobotAction | None,
++        timer: CycleTimer,
++        elapsed: float,
++        episodes_since_push: int,
++    ) -> tuple[bool, RobotAction | None, int]:
++        """Save the current full-trial episode, return home, and pause for reset."""
++        if not self._events.upload_requested.is_set():
++            return False, last_action, episodes_since_push
++        self._events.upload_requested.clear()
++
++        old_phase = self._events.force_pause()
++        if old_phase in (DAggerPhase.CORRECTING, DAggerPhase.AUTONOMOUS):
++            self._apply_transition(
++                old_phase,
++                DAggerPhase.PAUSED,
++                engine,
++                interpolator,
++                teleop,
++                ctx,
++                last_action,
++                timer,
++            )
++
++        if dataset.has_pending_frames():
++            episodes_since_push = self._save_continuous_episode(
++                ctx,
++                dataset,
++                self._events,
++                ctx.runtime.cfg,
++                timer,
++                elapsed,
++                episodes_since_push,
++            )
++        else:
++            timer.restart()
++
++        self.return_to_initial_position(ctx.hardware)
++        if ctx.hardware.initial_position is not None:
++            last_action = dict(ctx.hardware.initial_position)
++
++        logger.info(
++            "Episode finished & returned to initial position — reset environment and press '%s' to resume",
++            self.config.keyboard.resume,
++        )
++        log_say("Reset the environment", ctx.runtime.cfg.play_sounds)
++        return True, last_action, episodes_since_push
++
      # ------------------------------------------------------------------
      # Continuous recording mode (record_autonomous=True)
      # ------------------------------------------------------------------
-@@ -372,6 +505,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -372,6 +603,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -1830,7 +1928,7 @@ index 59016ddd8..829efa4a4 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -391,6 +527,19 @@ class DAggerStrategy(RolloutStrategy):
+@@ -391,6 +625,33 @@ class DAggerStrategy(RolloutStrategy):
                          logger.info("Duration limit reached (%.0fs)", cfg.duration)
                          break
  
@@ -1847,27 +1945,70 @@ index 59016ddd8..829efa4a4 100644
 +                    if discarded:
 +                        episode_start = time.perf_counter()
 +
++                    finished, last_action, episodes_since_push = self._handle_finish_episode(
++                        ctx,
++                        dataset,
++                        engine,
++                        interpolator,
++                        teleop,
++                        last_action,
++                        timer,
++                        time.perf_counter() - episode_start,
++                        episodes_since_push,
++                    )
++                    if finished:
++                        episode_start = time.perf_counter()
++
                      # Process transitions
                      transition = events.consume_transition()
                      if transition is not None:
-@@ -490,11 +639,12 @@ class DAggerStrategy(RolloutStrategy):
+@@ -490,34 +751,20 @@ class DAggerStrategy(RolloutStrategy):
  
                          engine.pump_query(obs_processed)
  
 -                    # Episode rotation derived from the video file-size target.
 -                    # Saving is deferred while a correction is ongoing so the
 -                    # episode boundary lands on a clean autonomous frame.
-+                    # Completing a correction commits the preceding autonomous frames
-+                    # together with the intervention, even below the rotation threshold.
-+                    completed_correction = transition == (DAggerPhase.CORRECTING, DAggerPhase.PAUSED)
++                    # In continuous/RECAP mode, Tab only toggles intervention tagging;
++                    # episodes end on manual finish (upload/Enter) or duration rotation.
                      elapsed = time.perf_counter() - episode_start
 -                    if elapsed >= episode_duration_s and phase != DAggerPhase.CORRECTING:
+-                        with (
+-                            self._pause_for_recording(ctx, resume_allowed=events.permits_autonomous_motion),
+-                            self._episode_lock,
+-                        ):
+-                            dataset.save_episode()
+-                        episodes_since_push += 1
+-                        self._needs_push.set()
+-                        logger.info(
+-                            "Episode saved (total: %d, elapsed: %.1fs)",
+-                            dataset.num_episodes,
 +                    rotation_due = elapsed >= episode_duration_s and phase != DAggerPhase.CORRECTING
-+                    if (completed_correction or rotation_due) and dataset.has_pending_frames():
-                         with (
-                             self._pause_for_recording(ctx, resume_allowed=events.permits_autonomous_motion),
-                             self._episode_lock,
-@@ -564,6 +714,9 @@ class DAggerStrategy(RolloutStrategy):
++                    if rotation_due and dataset.has_pending_frames():
++                        episodes_since_push = self._save_continuous_episode(
++                            ctx,
++                            dataset,
++                            events,
++                            cfg,
++                            timer,
+                             elapsed,
++                            episodes_since_push,
+                         )
+-                        log_say(f"Episode {dataset.num_episodes} saved", play_sounds)
+-                        # ``save_episode`` blocks inside the timed loop body: report
+-                        # the episode, then drop the partial group and the gap it
+-                        # opened, which are finalisation rather than cadence.
+-                        timer.log_episode_summary(f"episode {dataset.num_episodes}")
+-                        timer.restart()
+-
+-                        if episodes_since_push >= self.config.upload_every_n_episodes:
+-                            self._background_push(dataset, cfg)
+-                            episodes_since_push = 0
+-
+                         episode_start = time.perf_counter()
+ 
+                     timer.wait()
+@@ -564,6 +811,9 @@ class DAggerStrategy(RolloutStrategy):
          engine.reset()
          interpolator.reset()
          events.reset()
@@ -1877,7 +2018,7 @@ index 59016ddd8..829efa4a4 100644
          engine.resume()
  
          last_action: RobotAction | None = None
-@@ -585,6 +738,17 @@ class DAggerStrategy(RolloutStrategy):
+@@ -585,6 +835,17 @@ class DAggerStrategy(RolloutStrategy):
                          logger.info("Duration limit reached (%.0fs)", cfg.duration)
                          break
  
@@ -1895,7 +2036,7 @@ index 59016ddd8..829efa4a4 100644
                      # Process transitions
                      transition = events.consume_transition()
                      if transition is not None:
-@@ -765,7 +929,9 @@ class DAggerStrategy(RolloutStrategy):
+@@ -765,7 +1026,9 @@ class DAggerStrategy(RolloutStrategy):
  
          elif old_phase == DAggerPhase.PAUSED and new_phase == DAggerPhase.CORRECTING:
              logger.info("Entering correction mode - human teleop control")
@@ -1906,7 +2047,7 @@ index 59016ddd8..829efa4a4 100644
                  self.config.smooth_handover
                  and not teleop_supports_feedback(teleop)
                  and prev_action is not None
-@@ -782,10 +948,14 @@ class DAggerStrategy(RolloutStrategy):
+@@ -782,10 +1045,14 @@ class DAggerStrategy(RolloutStrategy):
                  teleop.disable_torque()
  
          elif old_phase == DAggerPhase.CORRECTING and new_phase == DAggerPhase.PAUSED:
@@ -2391,7 +2532,7 @@ index 14ee2c7e8..970d880d4 100644
 +    assert past_key_values.layers[0].get_seq_length() == prefix_len
 +    assert past_key_values.layers[1].get_seq_length() == prefix_len
 diff --git a/tests/test_rollout.py b/tests/test_rollout.py
-index 09b042e39..90e968421 100644
+index 09b042e39..88a8608fb 100644
 --- a/tests/test_rollout.py
 +++ b/tests/test_rollout.py
 @@ -934,12 +934,47 @@ def test_dagger_events_reset():
@@ -2442,7 +2583,7 @@ index 09b042e39..90e968421 100644
  # ---------------------------------------------------------------------------
  # Context dataclass
  # ---------------------------------------------------------------------------
-@@ -1365,6 +1400,221 @@ def test_dagger_correction_frames_keep_the_cycle_cadence_and_are_tagged():
+@@ -1365,6 +1400,262 @@ def test_dagger_correction_frames_keep_the_cycle_cadence_and_are_tagged():
      assert _recorded_actions(dataset) == [1.0, 42.0, 42.0, 42.0]
  
  
@@ -2645,6 +2786,47 @@ index 09b042e39..90e968421 100644
 +    dataset.clear_episode_buffer.assert_called_once_with()
 +
 +
++def test_dagger_continuous_tab_does_not_split_and_enter_saves_and_pauses(monkeypatch):
++    from lerobot.rollout import DAggerStrategyConfig
++    from lerobot.rollout.strategies import DAggerPhase, DAggerStrategy
++    from lerobot.utils.action_interpolator import ActionInterpolator
++
++    strategy = DAggerStrategy(
++        DAggerStrategyConfig(record_autonomous=True, num_episodes=1, smooth_handover=False)
++    )
++    return_home_mock = MagicMock(return_value=True)
++    monkeypatch.setattr(strategy, "return_to_initial_position", return_home_mock)
++
++    def on_tick(n):
++        if n == 2:
++            strategy._events.request_transition("pause_resume")
++        elif n == 3:
++            strategy._events.request_transition("correction")
++        elif n == 5:
++            strategy._events.request_transition("correction")
++        elif n == 7:
++            strategy._events.request_transition("resume")
++        elif n == 9:
++            strategy._events.upload_requested.set()
++
++    ctx, dataset = _make_loop_ctx(fps=200.0, multiplier=1, num_ticks=10, on_tick=on_tick)
++    ctx.hardware.initial_position = {"m.pos": 0.0}
++    ctx.hardware.teleop.get_action.return_value = {"m.pos": 42.0}
++    strategy._engine = ctx.policy.inference
++    strategy._interpolator = ActionInterpolator(multiplier=1)
++    strategy._episode_duration_s = 1e9
++
++    strategy._run_continuous(ctx)
++
++    # Tick 5 (Tab back to PAUSED) must NOT save; tick 9 (Enter/upload_requested) saves once,
++    # and finally block calls save_episode once with empty buffer.
++    assert strategy._events.phase == DAggerPhase.PAUSED
++    return_home_mock.assert_called_once_with(ctx.hardware)
++    assert dataset.save_episode.call_count == 2
++    interventions = [bool(c.args[0]["intervention"][0]) for c in dataset.add_frame.call_args_list]
++    assert True in interventions and False in interventions
++
++
 +def test_resolve_robot_processors_wires_robot_teleop_adapter():
 +    from lerobot.robots import Robot
 +    from lerobot.rollout import context
@@ -2664,13 +2846,13 @@ index 09b042e39..90e968421 100644
  # ---------------------------------------------------------------------------
  # Cadence summaries through the real strategy loops
  # ---------------------------------------------------------------------------
-@@ -1824,3 +2074,42 @@ def test_sync_latency_excludes_precomputed_actions(monkeypatch, clock):
+@@ -1824,3 +2115,43 @@ def test_sync_latency_excludes_precomputed_actions(monkeypatch, clock):
      policy.count_queued_actions.return_value = 3
      engine.get_action({})
      assert engine.latency.recent(clock.now) == pytest.approx([0.02])
 +
 +
-+def test_continuous_tab_then_left_commits_autonomous_and_correction_frames():
++def test_continuous_tab_then_left_discards_autonomous_and_correction_frames():
 +    from lerobot.rollout import DAggerStrategyConfig
 +    from lerobot.rollout.strategies import DAggerStrategy
 +    from lerobot.utils.action_interpolator import ActionInterpolator
@@ -2705,7 +2887,8 @@ index 09b042e39..90e968421 100644
 +    dataset.save_episode.side_effect = save
 +    dataset.clear_episode_buffer.side_effect = pending.clear
 +    strategy._run_continuous(ctx)
-+    assert saved == [[False, False, True, True]]
++    assert saved == []
++    assert pending == []
 +    dataset.clear_episode_buffer.assert_called_once_with()
 diff --git a/tests/utils/test_keyboard_input.py b/tests/utils/test_keyboard_input.py
 index 2f0dee889..07c007faa 100644
